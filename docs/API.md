@@ -1124,6 +1124,13 @@ fun SubPageScaffold(
 
 主导航通过 miuix `NavDisplay` 展示 `AppSubPage`，侧栏在路由宿主外持续显示。列表直接使用 `SubPageScaffold` 提供的 `contentPadding`，侧栏起始留白在测量阶段读取。独立的二级页入口可继续使用 `BaseSubPageActivity`。
 
+#### 页面安全区与侧栏留白
+
+- 对照 miuix demo 的 `appPageTopBarInsets` 和 `pageContentPadding`，水平方向先取系统栏、窗口标题栏和屏幕挖孔安全区的并集，再在面板所在的逻辑起始边加动态侧栏宽度。
+- 主页面和第三方许可证列表使用 `AppLazyPage`，其他二级页直接使用 `SubPageScaffold` 提供的边距。「关于」页的标志和列表共用脚手架提供的水平边距。页面代码只增加自身的内容间距。
+- 顶栏前景始终避让系统安全区，返回按钮和操作按钮在顶部胶囊、左侧面板和无侧栏时都遵循该规则。搜索框与搜索结果共享横向边距，顶部胶囊另外为搜索内容预留顶部空间。
+- 横屏向左和向右旋转时，分别使用窗口实际的左、右 inset。挖孔避让随挖孔所在侧变化，侧栏让位按布局方向应用在面板侧。背景和玻璃采样层保持全宽，页面内容在测量时读取实时侧栏留白。
+
 宽屏二级页通过 `selectedIndex = -1` 清除主标签高亮。点击侧栏标签会即时退出二级路由，再由主界面 Pager 负责标签切换动画。
 
 顶栏与「第三方许可证与致谢」页完全同一条代码路径（`AppPageScaffold` 默认的 miuix `GlassTopAppBar`），不自行绘制任何顶栏 / 返回按钮：返回按钮就是组件库的 `GlassIconButton` + `MiuixIcons.Glass.ChevronBackward`。

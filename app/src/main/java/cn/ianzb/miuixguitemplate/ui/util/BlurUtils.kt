@@ -49,6 +49,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -96,6 +97,8 @@ val LocalPreferenceBackdrop: ProvidableCompositionLocal<LayerBackdrop?> = static
  */
 val LocalAppPageStartInset: ProvidableCompositionLocal<() -> Dp> = staticCompositionLocalOf { { 0.dp } }
 
+internal val AppExpandedRailWidth = GlassNavigationRailDefaults.Margin + GlassNavigationRailDefaults.ExpandedWidth
+
 /**
  * 把 [LocalAppPageStartInset] 应用到内容容器的起始边。
  *
@@ -112,10 +115,12 @@ internal fun PaddingValues.withPageStartInset(): PaddingValues {
     return remember(base, inset) {
         object : PaddingValues by base {
             override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
-                base.calculateLeftPadding(layoutDirection) + if (layoutDirection == LayoutDirection.Ltr) inset() else 0.dp
+                base.calculateLeftPadding(layoutDirection) +
+                    if (layoutDirection == LayoutDirection.Ltr) inset() else 0.dp
 
             override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
-                base.calculateRightPadding(layoutDirection) + if (layoutDirection == LayoutDirection.Rtl) inset() else 0.dp
+                base.calculateRightPadding(layoutDirection) +
+                    if (layoutDirection == LayoutDirection.Rtl) inset() else 0.dp
         }
     }
 }
