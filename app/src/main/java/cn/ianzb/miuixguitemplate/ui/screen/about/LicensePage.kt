@@ -49,7 +49,7 @@ private val licenseSections: List<LicenseSection> = listOf(
         libraries = listOf(
             LibraryInfo(
                 "Miuix (compose-miuix-ui)",
-                "0.9.5-beta03",
+                "0.9.5-rc02",
                 "Apache-2.0",
                 "https://github.com/compose-miuix-ui/miuix",
             ),

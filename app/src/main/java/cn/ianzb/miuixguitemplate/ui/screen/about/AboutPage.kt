@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,15 +43,15 @@ import cn.ianzb.miuixguitemplate.R
 import cn.ianzb.miuixguitemplate.ui.component.AppPageScaffold
 import cn.ianzb.miuixguitemplate.ui.component.effect.BgEffectBackground
 import cn.ianzb.miuixguitemplate.ui.component.isGlassTopBarAvailable
-import cn.ianzb.miuixguitemplate.ui.util.ColorBlendToken
 import cn.ianzb.miuixguitemplate.ui.util.isInDarkTheme
 import cn.ianzb.miuixguitemplate.ui.component.appPageListPadding
 import cn.ianzb.miuixguitemplate.ui.util.pageScrollModifiers
 import cn.ianzb.miuixguitemplate.ui.util.rememberBlurBackdrop
 import kotlin.math.abs
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassCardDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
@@ -129,11 +128,6 @@ private fun AboutContent(
 ) {
     val uriHandler = LocalUriHandler.current
     val contentBackdrop = if (isBlurEnabled) rememberBlurBackdrop() else null
-    var blurRadius by remember { mutableFloatStateOf(60f) }
-    var noiseCoefficient by remember { mutableFloatStateOf(BlurDefaults.NoiseCoefficient) }
-    var brightness by remember { mutableFloatStateOf(0f) }
-    var contrast by remember { mutableFloatStateOf(1f) }
-    var saturation by remember { mutableFloatStateOf(1f) }
 
     val scrollPadding = appPageListPadding(padding)
     val logoPadding = remember(scrollPadding) {
@@ -143,9 +137,9 @@ private fun AboutContent(
         }
     }
 
+    val cardColors = if (contentBackdrop != null) GlassCardDefaults.colors() else CardDefaults.defaultColors()
     val isInDark = isInDarkTheme()
 
-    val cardBlend = if (isInDark) ColorBlendToken.Overlay_Thin_Light else ColorBlendToken.Pured_Regular_Light
     val logoBlend = remember(isInDark) {
         if (isInDark) {
             listOf(
@@ -231,7 +225,7 @@ private fun AboutContent(
                                 backdrop = contentBackdrop,
                                 shape = RoundedCornerShape(16.dp),
                                 blurRadius = 150f,
-                                noiseCoefficient = noiseCoefficient,
+                                noiseCoefficient = BlurDefaults.NoiseCoefficient,
                                 colors = BlurDefaults.blurColors(
                                     blendColors = logoBlend,
                                 ),
@@ -338,31 +332,10 @@ private fun AboutContent(
                         )
                         .padding(bottom = scrollPadding.calculateBottomPadding()),
                 ) {
-                    Card(
+                    GlassCard(
                         modifier = Modifier
-                            .padding(horizontal = 12.dp)
-                            .then(
-                                if (contentBackdrop != null) {
-                                    Modifier.textureBlur(
-                                        backdrop = contentBackdrop,
-                                        shape = RoundedCornerShape(16.dp),
-                                        blurRadius = blurRadius,
-                                        noiseCoefficient = noiseCoefficient,
-                                        colors = BlurDefaults.blurColors(
-                                            blendColors = cardBlend,
-                                            brightness = brightness,
-                                            contrast = contrast,
-                                            saturation = saturation,
-                                        ),
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        colors = CardDefaults.defaultColors(
-                            if (contentBackdrop != null) Color.Transparent else colorScheme.surfaceContainer,
-                            Color.Transparent,
-                        ),
+                            .padding(horizontal = 12.dp),
+                        colors = cardColors,
                     ) {
                         val sourceCodeUrl = stringResource(R.string.about_source_code_summary)
                         val feedbackUrl = stringResource(R.string.about_telegram_summary)
@@ -377,32 +350,11 @@ private fun AboutContent(
                             onClick = { uriHandler.openUri(feedbackUrl) },
                         )
                     }
-                    Card(
+                    GlassCard(
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
-                            .padding(top = 12.dp)
-                            .then(
-                                if (contentBackdrop != null) {
-                                    Modifier.textureBlur(
-                                        backdrop = contentBackdrop,
-                                        shape = RoundedCornerShape(16.dp),
-                                        blurRadius = blurRadius,
-                                        noiseCoefficient = noiseCoefficient,
-                                        colors = BlurDefaults.blurColors(
-                                            blendColors = cardBlend,
-                                            brightness = brightness,
-                                            contrast = contrast,
-                                            saturation = saturation,
-                                        ),
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        colors = CardDefaults.defaultColors(
-                            if (contentBackdrop != null) Color.Transparent else colorScheme.surfaceContainer,
-                            Color.Transparent,
-                        ),
+                            .padding(top = 12.dp),
+                        colors = cardColors,
                     ) {
                         ArrowPreference(
                             title = stringResource(R.string.license_agpl),

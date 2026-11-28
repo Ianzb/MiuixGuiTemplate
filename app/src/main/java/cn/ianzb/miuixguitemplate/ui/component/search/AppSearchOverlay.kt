@@ -27,6 +27,7 @@ fun AppSearchOverlay(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         label = label,
+        scrollMaterialThreshold = 0.dp,
         modifier = modifier,
         blurEnabled = blurEnabled,
         searchIcon = MiuixIcons.Glass.Search,

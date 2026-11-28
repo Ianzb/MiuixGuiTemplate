@@ -110,7 +110,6 @@ fun AppTopAppBar(
         scrollBehavior = scrollBehavior,
         expandable = expandable && !compact,
         bandBrush = bandBrush,
-        bandOverhang = GlassTopAppBarDefaults.BandOverhang,
         backgroundAlpha = { 1f },
         defaultWindowInsetsPadding = false,
         titleAlpha = mergedTitleAlpha,
