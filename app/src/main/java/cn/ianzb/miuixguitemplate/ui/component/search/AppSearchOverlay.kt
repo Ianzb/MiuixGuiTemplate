@@ -9,8 +9,9 @@ import cn.ianzb.miuixguitemplate.ui.component.appTopBarSafeInsets
 import cn.ianzb.miuixguitemplate.ui.component.appPageHorizontalInsets
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Search
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
 
 @Composable
 fun AppSearchOverlay(
@@ -30,8 +31,8 @@ fun AppSearchOverlay(
         scrollMaterialThreshold = 0.dp,
         modifier = modifier,
         blurEnabled = blurEnabled,
-        searchIcon = MiuixIcons.Glass.Search,
-        closeIcon = MiuixIcons.Glass.Close,
+        searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
+        closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
         scrollOffset = scrollOffset,
         searchTopPadding = searchTopPadding,
         topInsets = appTopBarSafeInsets(),

@@ -1131,7 +1131,10 @@ fun SubPageScaffold(
 - 顶栏前景始终避让系统安全区，返回按钮和操作按钮在顶部胶囊、左侧面板和无侧栏时都遵循该规则。搜索框与搜索结果共享横向边距，顶部胶囊另外为搜索内容预留顶部空间。
 - 横屏向左和向右旋转时，分别使用窗口实际的左、右 inset。挖孔避让随挖孔所在侧变化，侧栏让位按布局方向应用在面板侧。背景和玻璃采样层保持全宽，页面内容在测量时读取实时侧栏留白。
 
-#### miuix 0.9.5-rc02 迁移
+#### miuix 0.9.5-rc04 迁移
+
+- rc03 用可变字重的 `miuix-icons-symbol` 替代旧图标模块。模板以 `MiuixIcons.Symbol` 提供导航、顶栏与搜索图标，接受 `ImageVector` 的组件通过 `toImageVector()` 接入。主页模块状态水印继续使用独立矢量。
+- rc03 的可见区域模糊裁剪、后台恢复时的玻璃资源重建、下拉锚点动画和按钮按压反馈，以及 rc04 的模糊边界修正、主题反馈和 Compose 1.13.0 随库升级生效。
 
 - 「关于」页的链接分组和批量重启对话框的列表使用 `GlassCard`。该组件提供主题自适应的半透明填充，卡片无需单独录制和模糊背景。「关于」页关闭背景模糊时使用普通卡片配色。
 - 顶栏采用库默认的渐进模糊延伸范围。全局搜索在结果向上滚动时切换输入框材质，滑块沿用 `SliderPreference` 自带的轨道点按和拖动。
@@ -1139,7 +1142,7 @@ fun SubPageScaffold(
 
 宽屏二级页通过 `selectedIndex = -1` 清除主标签高亮。点击侧栏标签会即时退出二级路由，再由主界面 Pager 负责标签切换动画。
 
-顶栏与「第三方许可证与致谢」页完全同一条代码路径（`AppPageScaffold` 默认的 miuix `GlassTopAppBar`），不自行绘制任何顶栏 / 返回按钮：返回按钮就是组件库的 `GlassIconButton` + `MiuixIcons.Glass.ChevronBackward`。
+顶栏与「第三方许可证与致谢」页完全同一条代码路径（`AppPageScaffold` 默认的 miuix `GlassTopAppBar`），不自行绘制任何顶栏 / 返回按钮：返回按钮就是组件库的 `GlassIconButton` + `MiuixIcons.Symbol.ChevronBackward`。
 
 页面列表必须接上 `pageScrollModifiers`，否则顶栏不知道内容是否滚动：
 

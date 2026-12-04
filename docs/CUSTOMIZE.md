@@ -18,7 +18,7 @@
 | 应用名 | `res/values/strings.xml`、`res/values-en/strings.xml` → `app_name` |                                                     |
 | 应用图标 | `res/drawable/ic_launcher_*.xml`、`res/mipmap-anydpi*/ic_launcher*.xml`、`colors.xml` → `ic_launcher_background` |                                                     |
 | 关于页链接 | `strings.xml` → `about_source_code_summary`、`about_telegram_summary` | 展示与跳转均使用该值；`about_telegram` 的文案**须明确写「Telegram 群组」**（不要只写「反馈渠道 / 反馈方式」，否则用户不知道这是 TG 群组） |
-| 检查更新仓库 | `app/.../UpdateChecker.kt` → `REPO` | 派生项目应换成自己的 GitHub 仓库（`owner/repo`）；默认查询 `Ianzb/MiuixGuiTemplate` 的 Releases |
+| 应用内更新 | `app/.../UpdateChecker.kt` → `REPO`、`APK_NAME_PREFIX` | 填写派生项目的 GitHub 仓库，APK 前缀与发布工作流中的 `PROGRAM_NAME` 保持一致 |
 | 版权 | `strings.xml` → `copyright` |                                                     |
 | Based on 标注（可选） | `strings.xml` → `about_based_on` | 应用内「关于」页可保留 `Based on MiuixGuiTemplate <版本号>` 并更新为所依据的脚手架版本，也可删除；见第 11.2 节 |
 | 参考与致谢 | 应用内 `LicensePage.kt` → `licenses_section_refs` | 保留对参考项目的致谢（可增不可删），文档不展开具体借鉴说明 |
@@ -64,7 +64,7 @@ android {
 }
 ```
 
-> `gradle/libs.versions.toml` 配置的 miuix `0.9.5-rc02` 由 Maven Central 提供，包含 `miuix-glass`、`miuix-material` 和 `miuix-glass-icons`。
+> `gradle/libs.versions.toml` 配置的 miuix `0.9.5-rc04` 由 Maven Central 提供，包含 `miuix-glass`、`miuix-material` 和 `miuix-icons-symbol`。
 
 设置页新增静态偏好项时，将新行作为 `AppCardRow` 加入对应的 `appGroupedCardItems`，以字符串资源 ID 作为行键。分组会统一处理首尾圆角、外边距和模糊采样接缝。
 
@@ -135,7 +135,7 @@ private val licenseSections: List<LicenseSection> = listOf(
     LicenseSection(
         titleRes = R.string.licenses_section_core,
         libraries = listOf(
-            LibraryInfo("Kotlin", "2.4.20", "Apache-2.0", "https://kotlinlang.org/"),
+            LibraryInfo("Kotlin", "2.5.0", "Apache-2.0", "https://kotlinlang.org/"),
         ),
     ),
     // ...

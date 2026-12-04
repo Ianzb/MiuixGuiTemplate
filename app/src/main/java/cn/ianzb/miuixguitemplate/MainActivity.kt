@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -92,11 +91,12 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.HomeOutline
-import top.yukonga.miuix.kmp.icon.glass.Info
-import top.yukonga.miuix.kmp.icon.glass.ListView
-import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.icon.glass.SettingsOutline
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.ListView
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
@@ -143,7 +143,6 @@ class MainActivity : ComponentActivity() {
 
             var updateInfo by remember { mutableStateOf<UpdateChecker.UpdateInfo?>(null) }
             var isCheckingUpdate by remember { mutableStateOf(false) }
-            val uriHandler = LocalUriHandler.current
             val scope = rememberCoroutineScope()
 
             LaunchedEffect(Unit) {
@@ -234,10 +233,6 @@ class MainActivity : ComponentActivity() {
                                     UpdateDialog(
                                         info = info,
                                         onDismissRequest = { updateInfo = null },
-                                        onConfirm = {
-                                            updateInfo = null
-                                            runCatching { uriHandler.openUri(info.releaseUrl) }
-                                        },
                                     )
                                 }
                             }
@@ -288,10 +283,10 @@ private fun MainScreen(
         stringResource(R.string.tab_about)
     )
     val icons = listOf(
-        MiuixIcons.Glass.HomeOutline,
-        MiuixIcons.Glass.ListView,
-        MiuixIcons.Glass.SettingsOutline,
-        MiuixIcons.Glass.Info
+        MiuixIcons.Symbol.HomeScreen.toImageVector(),
+        MiuixIcons.Symbol.ListView.toImageVector(),
+        MiuixIcons.Symbol.AppSettings.toImageVector(),
+        MiuixIcons.Symbol.Info.toImageVector()
     )
 
     LaunchedEffect(pagerState.currentPage) {
@@ -609,7 +604,7 @@ private fun BottomNavigationBar(
                                 material = GlassNavigationBarDefaults.material(),
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Glass.Search,
+                                    imageVector = MiuixIcons.Symbol.Search.toImageVector(),
                                     contentDescription = stringResource(R.string.search_hint),
                                     modifier = Modifier.size(28.dp),
                                     tint = MiuixTheme.colorScheme.onSurface,

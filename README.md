@@ -28,7 +28,7 @@
 - **组件与 Hook 绑定** — 开关 / 箭头 / 下拉 / 滑块 / 复选框 / 单选 / 文本卡片，标题接入全局搜索
 - **设备独占控制** — 配置项声明 `deviceScope`（手机 / 平板 / 折叠屏）后，非白名单设备上**禁用灰显不隐藏**，切换「当前设备类型」实时生效；hook 侧同步跳过
 - **二级页面模板** — 主导航内打开，宽屏继续显示顶部胶囊或左侧导航；支持独立 Activity 入口
-- **应用内检查更新** — 设置页「更新」分区支持启动自动检查与手动检查；发现新版本弹窗展示 Release 更新说明并跳转下载页（仓库地址见 `UpdateChecker.REPO`，需改为自己的仓库）
+- **应用内检查更新** — 设置页「更新」分区支持启动自动检查与手动检查；发现新版本后展示更新说明、下载百分比和进度条，下载完成后自动打开系统安装界面（仓库地址见 `UpdateChecker.REPO`，需改为自己的仓库）
 - **功能标签页** — 以「功能页 + 子页面搜索」的形态内置每种组件类型的示例，便于快速上手
 - **两种悬浮底栏** — 设置页可切换 `HyperOS 玻璃`（官方 `GlassNavigationBar`）与 `iOS 液态玻璃`（移植自 miuix 官方示例，镜面折射 + 动态高光），窄屏与未启用侧栏的宽屏生效
 - **可切换侧栏** — 宽屏可用 `GlassNavigationRail` 取代底栏，形态可选「顶部胶囊」与「左侧面板」；页面内容按侧栏宽度让位，侧栏玻璃可连续采样页面内容
@@ -67,11 +67,11 @@ cd MiuixGuiTemplate
 
 ## miuix 依赖
 
-OS4 玻璃组件（`miuix-glass`、`miuix-material`、`miuix-glass-icons`）随 miuix 发布到 Maven Central，本项目直接使用 **0.9.5-rc02**。
+OS4 玻璃组件（`miuix-glass`、`miuix-material`、`miuix-icons-symbol`）随 miuix 发布到 Maven Central，本项目直接使用 **0.9.5-rc04**。
 
 ```toml
 # gradle/libs.versions.toml
-miuix = "0.9.5-rc02"
+miuix = "0.9.5-rc04"
 ```
 
 `settings.gradle.kts` 只保留 `google()` 与 `mavenCentral()`（已移除 `mavenLocal()`），因此任意机器 / CI 上 `./gradlew assembleDebug` 都能直接解析依赖。

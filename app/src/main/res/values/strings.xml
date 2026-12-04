@@ -197,7 +197,14 @@
     <string name="update_available_title">发现新版本</string>
     <string name="update_available_summary">当前版本：%1$s\n最新版本：%2$s</string>
     <string name="update_later">稍后</string>
-    <string name="update_now">前往更新</string>
+    <string name="update_now">下载更新</string>
+    <string name="update_downloading">正在下载更新…</string>
+    <string name="update_download_progress">下载进度 %1$d%%</string>
+    <string name="update_download_failed">下载或验证更新失败，请重试。</string>
+    <string name="update_apk_unavailable">此版本暂未提供可下载的 APK。</string>
+    <string name="update_install">安装更新</string>
+    <string name="update_install_permission">允许本应用安装更新后，即可打开系统安装界面。</string>
+    <string name="update_install_failed">无法打开系统安装界面，请重试。</string>
     <string name="update_latest">当前已是最新版本</string>
     <string name="update_check_failed">检查更新失败，请稍后重试</string>
 
