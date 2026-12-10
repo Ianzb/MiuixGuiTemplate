@@ -6,11 +6,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +33,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import cn.ianzb.miuixguitemplate.R
 import cn.ianzb.miuixguitemplate.UpdateChecker
+import cn.ianzb.miuixguitemplate.ui.util.LocalPreferenceBackdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +43,12 @@ import org.commonmark.parser.Parser
 import org.commonmark.renderer.html.HtmlRenderer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 @Composable
 fun UpdateDialog(
@@ -158,28 +168,49 @@ fun UpdateDialog(
 }
 
 @Composable
-internal fun CurrentChangelogDialog(version: String, notes: String, onDismissRequest: () -> Unit) {
-    AppDialog(
-        show = true,
+internal fun CurrentChangelogSheet(show: Boolean, version: String, notes: String, onDismissRequest: () -> Unit) {
+    val backdrop = LocalPreferenceBackdrop.current
+    val scrollState = rememberScrollState()
+    LaunchedEffect(show) {
+        if (show) scrollState.scrollTo(0)
+    }
+    val summaryStyle = MiuixTheme.textStyles.body2.copy(color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    GlassBottomSheet(
+        show = show,
+        backdrop = backdrop,
+        progressiveBlur = backdrop != null,
         title = stringResource(R.string.current_changelog),
-        summary = stringResource(R.string.check_update_summary, version),
         onDismissRequest = onDismissRequest,
-    ) {
-        if (notes.isBlank()) {
+        scrollOffset = { scrollState.value.toFloat() },
+        headerBottomContent = {
             BasicText(
-                text = stringResource(R.string.current_changelog_unavailable),
-                style = MiuixTheme.textStyles.body2.copy(color = MiuixTheme.colorScheme.onSurfaceVariantSummary),
+                text = stringResource(R.string.check_update_summary, version),
+                style = summaryStyle,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             )
-        } else {
-            UpdateMarkdown(notes)
-        }
-        AppDialogButtonRow {
-            AppDialogButton(
-                text = stringResource(R.string.action_confirm),
-                onClick = onDismissRequest,
-                modifier = Modifier.weight(1f),
-                primary = true,
-            )
+        },
+        endAction = {
+            GlassIconButton(onClick = onDismissRequest) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
+                    contentDescription = stringResource(R.string.action_cancel),
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        },
+    ) { headerPadding ->
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(max = 440.dp)
+                .verticalScroll(scrollState)
+                .padding(headerPadding)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+        ) {
+            if (notes.isBlank()) {
+                BasicText(text = stringResource(R.string.current_changelog_unavailable), style = summaryStyle)
+            } else {
+                UpdateMarkdown(notes, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }
@@ -188,7 +219,14 @@ private val markdownParser = Parser.builder().build()
 private val markdownRenderer = HtmlRenderer.builder().escapeHtml(true).sanitizeUrls(true).build()
 
 @Composable
-private fun UpdateMarkdown(markdown: String) {
+private fun UpdateMarkdown(
+    markdown: String,
+    modifier: Modifier = Modifier
+        .fillMaxWidth()
+        .heightIn(max = 240.dp)
+        .verticalScroll(rememberScrollState())
+        .padding(bottom = 12.dp),
+) {
     val linkColor = MiuixTheme.colorScheme.primary
     val text = remember(markdown, linkColor) {
         val html = markdownRenderer.render(markdownParser.parse(markdown))
@@ -204,10 +242,6 @@ private fun UpdateMarkdown(markdown: String) {
     BasicText(
         text = text,
         style = MiuixTheme.textStyles.body2.copy(color = MiuixTheme.colorScheme.onSurfaceVariantSummary),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 240.dp)
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 12.dp),
+        modifier = modifier,
     )
 }

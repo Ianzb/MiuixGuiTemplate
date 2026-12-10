@@ -1,5 +1,8 @@
 package cn.ianzb.miuixguitemplate.prefs
 
+import android.content.Context
+import cn.ianzb.miuixguitemplate.AppSettings
+import cn.ianzb.miuixguitemplate.xposed.SafeModeReader
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -8,35 +11,56 @@ import org.json.JSONObject
  */
 object ConfigBackup {
 
-    private const val SKIP_PREFIX = "runtime_"
+    private const val FORMAT_VERSION = 1
+    private const val VERSION_KEY = "backupVersion"
+    private const val APP_SETTINGS = "appSettings"
+    private const val FEATURE_SETTINGS = "featureSettings"
+    private const val SAFE_MODE_PACKAGES = "safeModePackages"
 
-    fun exportJson(): String {
-        val json = JSONObject()
+    fun exportJson(context: Context): String {
+        val features = JSONObject()
         PrefsStore.getAll().forEach { (key, value) ->
-            if (key.startsWith(SKIP_PREFIX)) return@forEach
-            when (value) {
-                is Set<*> -> json.put(key, JSONArray(value))
-                else -> json.put(key, value)
-            }
+            if (!PrefsStore.isBackupKey(key)) return@forEach
+            features.put(key, if (value is Set<*>) JSONArray(value) else value)
         }
-        return json.toString(2)
+        return JSONObject()
+            .put(VERSION_KEY, FORMAT_VERSION)
+            .put(APP_SETTINGS, AppSettings.load(context).toJsonObject())
+            .put(FEATURE_SETTINGS, features)
+            .put(SAFE_MODE_PACKAGES, JSONArray(SafeModeReader.backupEnabledPackages().sorted()))
+            .toString(2)
     }
 
-    fun importJson(json: String): Boolean {
-        return try {
-            val obj = JSONObject(json)
-            obj.keys().forEach { key ->
-                val raw = obj.get(key)
-                val value: Any? = when (raw) {
-                    is JSONArray -> (0 until raw.length()).map { raw.getString(it) }.toSet()
-                    else -> raw
-                }
-                PrefsStore.put(key, value)
-            }
-            ConfigState.reload()
-            true
-        } catch (_: Throwable) {
-            false
+    fun importJson(context: Context, json: String): Boolean = try {
+        val root = JSONObject(json)
+        if (root.has(VERSION_KEY)) {
+            require(root.getInt(VERSION_KEY) == FORMAT_VERSION)
+            val settings = AppSettings.fromJsonObject(root.getJSONObject(APP_SETTINGS))
+            val features = readFeatureSettings(root.getJSONObject(FEATURE_SETTINGS))
+            val safePackages = root.getJSONArray(SAFE_MODE_PACKAGES).stringSet()
+
+            AppSettings.save(context, settings)
+            PrefsStore.restoreBackup(features, replace = true)
+            SafeModeReader.restoreEnabledPackages(safePackages)
+        } else {
+            // 旧版只导出平铺功能偏好，按原语义合并。
+            PrefsStore.restoreBackup(readFeatureSettings(root), replace = false)
         }
+        ConfigState.reload()
+        true
+    } catch (_: Exception) {
+        false
     }
+
+    private fun readFeatureSettings(json: JSONObject): Map<String, Any?> =
+        json.keys().asSequence().filter(PrefsStore::isBackupKey).associateWith { key ->
+            when (val value = json.get(key)) {
+                JSONObject.NULL -> null
+                is JSONArray -> value.stringSet()
+                is String, is Boolean, is Int, is Long, is Double -> value
+                else -> throw IllegalArgumentException("Unsupported preference value")
+            }
+        }
+
+    private fun JSONArray.stringSet(): Set<String> = (0 until length()).map { get(it) as String }.toSet()
 }

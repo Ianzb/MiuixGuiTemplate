@@ -61,7 +61,7 @@ abstract class BaseSubPageActivity : ComponentActivity() {
         applyWindowBackground(settings.themeMode)
 
         setContent {
-            AppTheme(themeMode = themeMode) {
+            AppTheme(themeMode = themeMode, monetColor = settings.monetColor) {
                 Scaffold {
                     SubPageScaffold(
                         title = stringResource(titleRes),

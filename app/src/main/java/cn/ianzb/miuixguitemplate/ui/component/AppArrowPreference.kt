@@ -18,6 +18,7 @@ internal fun AppArrowPreference(
     summary: String? = null,
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    startAction: @Composable (() -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     BasicComponent(
@@ -26,6 +27,7 @@ internal fun AppArrowPreference(
         summary = summary,
         onClick = onClick,
         enabled = enabled,
+        startAction = startAction,
         endActions = {
             Icon(
                 imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),

@@ -495,10 +495,14 @@ object ConfigState {
 
 ```kotlin
 object ConfigBackup {
-    fun exportJson(): String
-    fun importJson(json: String): Boolean   // 导入后自动 ConfigState.reload()
+    fun exportJson(context: Context): String
+    fun importJson(context: Context, json: String): Boolean
 }
 ```
+
+备份文件用 `backupVersion` 标识格式版本。`appSettings` 保存主题、Monet 种子色、语言、导航、背景模糊、启动检查更新和桌面图标设置。`featureSettings` 保存功能偏好与设备类型覆盖，`safeModePackages` 保存已启用安全模式的包名。新版备份恢复这三组配置，旧版平铺 JSON 按原有的合并方式恢复功能偏好。
+
+LSPosed 的授权范围由系统管理。崩溃计数、运行状态、缓存与已下载的 APK 由设备单独维护。
 
 ### 3.6 Hook 侧读取
 
@@ -1131,14 +1135,19 @@ fun SubPageScaffold(
 - 顶栏前景始终避让系统安全区，返回按钮和操作按钮在顶部胶囊、左侧面板和无侧栏时都遵循该规则。搜索框与搜索结果共享横向边距，顶部胶囊另外为搜索内容预留顶部空间。
 - 横屏向左和向右旋转时，分别使用窗口实际的左、右 inset。挖孔避让随挖孔所在侧变化，侧栏让位按布局方向应用在面板侧。背景和玻璃采样层保持全宽，页面内容在测量时读取实时侧栏留白。
 
-#### miuix 0.9.5-rc04 迁移
+#### miuix 0.9.5 组件用法（rc05）
 
-- rc03 用可变字重的 `miuix-icons-symbol` 替代旧图标模块。模板以 `MiuixIcons.Symbol` 提供导航、顶栏与搜索图标，接受 `ImageVector` 的组件通过 `toImageVector()` 接入。主页模块状态水印继续使用独立矢量。
+- rc03 用可变字重的 `miuix-icons-symbol` 替代旧图标模块。模板以 `MiuixIcons.Symbol` 提供导航、顶栏与搜索图标，接受 `ImageVector` 的组件通过 `toImageVector()` 接入。主页、设置和复制使用 `AppOutlineIcons` 中的线框矢量，主页模块状态水印使用独立矢量。
+- 设置分组的标题和卡片行使用稳定的列表键与 `Modifier.animateItem()`。Monet 模式切换时，取色行淡入或淡出，后续项目平滑移动。
 - rc03 的可见区域模糊裁剪、后台恢复时的玻璃资源重建、下拉锚点动画和按钮按压反馈，以及 rc04 的模糊边界修正、主题反馈和 Compose 1.13.0 随库升级生效。
 
 - 「关于」页的链接分组和批量重启对话框的列表使用 `GlassCard`。该组件提供主题自适应的半透明填充，卡片无需单独录制和模糊背景。「关于」页关闭背景模糊时使用普通卡片配色。
 - 顶栏采用库默认的渐进模糊延伸范围。全局搜索在结果向上滚动时切换输入框材质，滑块沿用 `SliderPreference` 自带的轨道点按和拖动。
-- 弹窗动画、下拉安全区与滚动指示、圆角和模糊渲染随依赖升级生效。底部弹层、可滚动标签栏和锚点展开路由属于可选组件或交互，现有页面继续使用各自的导航方式。
+- `GlassDialog` 和 `GlassDropdownPreference` 注册到根 `Scaffold`。对话框内使用 `GlassDialogButton` 和状态化的 `GlassTextField`。弹窗动画、下拉安全区与滚动指示、圆角和模糊渲染采用库默认实现。
+- 本机更新日志使用 `GlassBottomSheet`。标题区的渐进模糊由正文的实际滚动量驱动，弹层返回的标题留白放在滚动内容内部。背景模糊关闭时使用实色弹层。
+- 正文、页面弹层和导航栏沿用独立的采样层。需要不透明底色的采样层使用 `rememberLayerBackdrop(backgroundColor = ...)`，让 miuix 单次录制内容。
+- 系统动态取色由 `ThemeController` 提供。应用自己的明暗判断与 rc05 玻璃组件使用相同的背景亮度阈值。
+- 现有导航由 `GlassNavigationBar`、`GlassNavigationRail` 和 `NavDisplay` 负责。浮动操作按钮、浮动工具栏、可滚动标签栏和锚点展开路由可用于新增的相应交互。
 
 宽屏二级页通过 `selectedIndex = -1` 清除主标签高亮。点击侧栏标签会即时退出二级路由，再由主界面 Pager 负责标签切换动画。
 

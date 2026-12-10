@@ -36,7 +36,7 @@ import cn.ianzb.miuixguitemplate.BottomBarStyle
 import cn.ianzb.miuixguitemplate.RailStyle
 import cn.ianzb.miuixguitemplate.UpdateChecker
 import cn.ianzb.miuixguitemplate.ui.component.AppLazyPage
-import cn.ianzb.miuixguitemplate.ui.component.CurrentChangelogDialog
+import cn.ianzb.miuixguitemplate.ui.component.CurrentChangelogSheet
 import cn.ianzb.miuixguitemplate.ui.component.AppCardRow
 import cn.ianzb.miuixguitemplate.ui.component.appGroupedCardItems
 import cn.ianzb.miuixguitemplate.ui.util.LocalPreferenceBackdrop
@@ -52,15 +52,16 @@ import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import cn.ianzb.miuixguitemplate.ui.component.AppArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import cn.ianzb.miuixguitemplate.ui.theme.usesMonet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 fun SettingsPageView(
     currentMode: ColorSchemeMode,
+    monetColor: Int?,
     onModeChange: (ColorSchemeMode) -> Unit,
+    onMonetColorChange: (Int?) -> Unit,
     bottomBarStyle: BottomBarStyle,
     onBottomBarStyleChange: (BottomBarStyle) -> Unit,
     railStyle: RailStyle,
@@ -94,7 +95,7 @@ fun SettingsPageView(
     ) { uri: Uri? ->
         uri?.let {
             try {
-                val json = ConfigBackup.exportJson()
+                val json = ConfigBackup.exportJson(context)
                 context.contentResolver.openOutputStream(it)?.use { output ->
                     output.write(json.toByteArray())
                 }
@@ -110,12 +111,10 @@ fun SettingsPageView(
     ) { uri: Uri? ->
         uri?.let {
             try {
-                val inputStream = context.contentResolver.openInputStream(it)
-                val reader = BufferedReader(InputStreamReader(inputStream))
-                val json = reader.readText()
-                reader.close()
-                inputStream?.close()
-                if (ConfigBackup.importJson(json)) {
+                val json = context.contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
+                    reader.readText()
+                }
+                if (json != null && ConfigBackup.importJson(context, json)) {
                     Toast.makeText(context, resources.getString(R.string.import_success), Toast.LENGTH_SHORT).show()
                     activity?.recreate()
                 } else {
@@ -249,6 +248,9 @@ fun SettingsPageView(
                 // 底栏样式与侧栏样式各自独立：平板可以「左侧面板侧栏 + iOS 底栏」这类组合，
                 // 窄屏只用到底栏样式（侧栏不生效）。
             },
+            if (currentMode.usesMonet) AppCardRow(R.string.monet_custom_color) {
+                MonetColorPreference(currentMode, monetColor, onMonetColorChange)
+            } else null,
             AppCardRow(R.string.bottom_bar_style) {
                 val bottomBarStyles = listOf(
                     stringResource(R.string.bottom_bar_style_hyperos),
@@ -361,20 +363,18 @@ fun SettingsPageView(
                 )
             },
             AppCardRow(R.string.current_changelog) {
+                val notes = remember(context, appVersion) {
+                    try {
+                        UpdateChecker.currentChangelog(context, appVersion)
+                    } catch (_: java.io.IOException) {
+                        ""
+                    }
+                }
                 AppArrowPreference(
                     title = stringResource(R.string.current_changelog),
                     onClick = { showChangelog = true },
                 )
-                if (showChangelog) {
-                    val notes = remember(context, appVersion) {
-                        try {
-                            UpdateChecker.currentChangelog(context, appVersion)
-                        } catch (_: java.io.IOException) {
-                            ""
-                        }
-                    }
-                    CurrentChangelogDialog(appVersion, notes) { showChangelog = false }
-                }
+                CurrentChangelogSheet(showChangelog, appVersion, notes) { showChangelog = false }
             },
         )
 

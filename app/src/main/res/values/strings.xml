@@ -44,6 +44,16 @@
     <string name="theme_monet_system">Monet 跟随系统</string>
     <string name="theme_monet_light">Monet 浅色</string>
     <string name="theme_monet_dark">Monet 深色</string>
+    <string name="monet_custom_color">Monet 自定义取色</string>
+    <string name="monet_follow_system">跟随系统取色</string>
+    <string name="monet_seed_color">选取的颜色</string>
+    <string name="monet_generated_primary">生成后的主题主色</string>
+    <string name="monet_hex_input">颜色代码（#RRGGBB）</string>
+    <string name="monet_hex_invalid">请输入 6 位十六进制颜色，例如 #3482FF。</string>
+    <string name="monet_copy_color">复制%1$s</string>
+    <string name="monet_color_hue">色相</string>
+    <string name="monet_color_saturation">饱和度</string>
+    <string name="monet_color_brightness">明度</string>
     <string name="bottom_bar_style">底栏样式</string>
     <string name="bottom_bar_style_hyperos">悬浮</string>
     <string name="bottom_bar_style_ios">玻璃</string>
@@ -210,9 +220,9 @@
 
     <!-- Data -->
     <string name="export_settings">导出设置</string>
-    <string name="export_settings_summary">将当前设置保存为 JSON 文件</string>
+    <string name="export_settings_summary">备份应用设置、功能配置和安全模式</string>
     <string name="import_settings">导入设置</string>
-    <string name="import_settings_summary">从 JSON 文件导入设置</string>
+    <string name="import_settings_summary">从 JSON 文件恢复备份的设置</string>
     <string name="import_success">导入成功，即将重启应用</string>
     <string name="import_failed">导入失败，文件格式不正确</string>
     <string name="export_success">导出成功</string>

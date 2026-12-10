@@ -44,6 +44,16 @@
     <string name="theme_monet_system">Monet Follow System</string>
     <string name="theme_monet_light">Monet Light</string>
     <string name="theme_monet_dark">Monet Dark</string>
+    <string name="monet_custom_color">Custom Monet color</string>
+    <string name="monet_follow_system">Use system color</string>
+    <string name="monet_seed_color">Selected color</string>
+    <string name="monet_generated_primary">Generated primary color</string>
+    <string name="monet_hex_input">Color code (#RRGGBB)</string>
+    <string name="monet_hex_invalid">Enter a 6-digit hex color, such as #3482FF.</string>
+    <string name="monet_copy_color">Copy %1$s</string>
+    <string name="monet_color_hue">Hue</string>
+    <string name="monet_color_saturation">Saturation</string>
+    <string name="monet_color_brightness">Brightness</string>
     <string name="bottom_bar_style">Bottom Bar Style</string>
     <string name="bottom_bar_style_hyperos">Floating</string>
     <string name="bottom_bar_style_ios">Glass</string>
@@ -210,9 +220,9 @@
 
     <!-- Data -->
     <string name="export_settings">Export Settings</string>
-    <string name="export_settings_summary">Save current settings as JSON file</string>
+    <string name="export_settings_summary">Back up app settings, features, and safe mode</string>
     <string name="import_settings">Import Settings</string>
-    <string name="import_settings_summary">Import settings from JSON file</string>
+    <string name="import_settings_summary">Restore settings from a JSON backup</string>
     <string name="import_success">Import successful, restarting app</string>
     <string name="import_failed">Import failed, invalid file format</string>
     <string name="export_success">Export successful</string>
