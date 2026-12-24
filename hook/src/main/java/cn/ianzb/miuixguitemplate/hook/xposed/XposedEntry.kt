@@ -32,6 +32,7 @@ class XposedEntry : XposedModule() {
         // 兜底：重复崩溃时自动跳过该包全部 hook，避免系统应用反复崩溃导致无法开机。
         if (SafeModeManager.handleStart(param.packageName)) return
         val target = PackageTarget.from(param)
+        HookStatusReporter.markProcessStart(target.packageName, target.processName)
         HookEntryRegistry.loadsFor(target.packageName).forEach { load ->
             runCatching { load.onPackageReady(target) }
                 .onFailure { HookHelper.log("load failed for ${target.packageName}", it) }
@@ -46,8 +47,10 @@ class XposedEntry : XposedModule() {
         SafeModeManager.init(this)
         if (SafeModeManager.handleStart("system")) {
             HookHelper.log("SafeMode: system_server is in safe mode, skip hooks")
+            return
         }
         val target = PackageTarget.fromSystemServer(param)
+        HookStatusReporter.markProcessStart(target.packageName, target.processName)
         // 全部 Load 完成后统一上报生效状态（每个进程一次广播；多 Load 不会互相顶掉）。
         HookStatusReporter.flush(target.packageName, target.processName)
     }

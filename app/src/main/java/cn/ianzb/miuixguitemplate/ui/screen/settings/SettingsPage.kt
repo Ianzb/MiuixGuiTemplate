@@ -28,6 +28,7 @@ import cn.ianzb.miuixguitemplate.hook.dexkit.DexKitCacheManager
 import cn.ianzb.miuixguitemplate.hook.device.DeviceContext
 import cn.ianzb.miuixguitemplate.hook.device.DeviceType
 import cn.ianzb.miuixguitemplate.prefs.ConfigBackup
+import cn.ianzb.miuixguitemplate.prefs.ConfigBackupValidator
 import cn.ianzb.miuixguitemplate.prefs.ConfigState
 import cn.ianzb.miuixguitemplate.prefs.OptionRegistry
 import cn.ianzb.miuixguitemplate.ui.screen.subpage.AppSubPage
@@ -110,18 +111,24 @@ fun SettingsPageView(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
-            try {
-                val json = context.contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
-                    reader.readText()
+            val appContext = context.applicationContext
+            val specs = OptionRegistry.all().associateBy { spec -> spec.key }
+            scope.launch {
+                val validated = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val json = appContext.contentResolver.openInputStream(it)?.use { input ->
+                            readTextLimited(input, ConfigBackupValidator.MAX_JSON_CHARS)
+                        }
+                        if (json == null) null else ConfigBackup.parseJson(json, specs)
+                    }.getOrNull()
                 }
-                if (json != null && ConfigBackup.importJson(context, json)) {
-                    Toast.makeText(context, resources.getString(R.string.import_success), Toast.LENGTH_SHORT).show()
+                val success = validated != null && ConfigBackup.applyValidated(appContext, validated)
+                if (success) {
+                    Toast.makeText(appContext, resources.getString(R.string.import_success), Toast.LENGTH_SHORT).show()
                     activity?.recreate()
                 } else {
-                    Toast.makeText(context, resources.getString(R.string.import_failed), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(appContext, resources.getString(R.string.import_failed), Toast.LENGTH_SHORT).show()
                 }
-            } catch (_: Exception) {
-                Toast.makeText(context, resources.getString(R.string.import_failed), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -417,4 +424,16 @@ private fun deviceTypeLabelRes(type: DeviceType): Int = when (type) {
     DeviceType.PHONE -> R.string.device_type_phone
     DeviceType.PAD -> R.string.device_type_pad
     DeviceType.FOLD -> R.string.device_type_fold
+}
+
+private fun readTextLimited(input: java.io.InputStream, maxChars: Int): String? {
+    val reader = input.bufferedReader(Charsets.UTF_8)
+    val result = StringBuilder()
+    val buffer = CharArray(8192)
+    while (true) {
+        val count = reader.read(buffer)
+        if (count < 0) return result.toString()
+        if (result.length + count > maxChars) return null
+        result.append(buffer, 0, count)
+    }
 }

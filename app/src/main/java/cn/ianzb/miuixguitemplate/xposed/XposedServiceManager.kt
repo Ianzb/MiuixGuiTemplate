@@ -33,11 +33,16 @@ object XposedServiceManager {
 
     private val listener = object : XposedServiceHelper.OnServiceListener {
         override fun onServiceBind(service: XposedService) {
-            this@XposedServiceManager.service = service
-            isActivated = true
-            PrefsStore.attachRemote(service.getRemotePreferences(PrefsStore.REMOTE_GROUP))
-            SafeModeReader.attach(service)
-            refreshScope()
+            try {
+                this@XposedServiceManager.service = service
+                isActivated = true
+                PrefsStore.attachRemote(service.getRemotePreferences(PrefsStore.REMOTE_GROUP))
+                SafeModeReader.attach(service)
+                refreshScope()
+            } catch (e: Exception) {
+                android.util.Log.e("XposedServiceManager", "Service initialization failed", e)
+                onServiceDied(service)
+            }
         }
 
         override fun onServiceDied(service: XposedService) {

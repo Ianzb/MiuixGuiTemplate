@@ -6,20 +6,21 @@ import android.app.BroadcastOptions
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import cn.ianzb.miuixguitemplate.hook.xposed.HookHelper
+import java.util.UUID
 
 /**
  * Hook 生效状态上报器（hook 进程侧）。
  *
  * 目标进程在每条 hook 安装成功后调用 [markInstalled] 记录已安装的配置键；
- * [flush] 由 `XposedEntry` 在本包**全部 Load 完成后**调用一次，合并上报（每个进程一次广播，
- * 作为一次进程启动证据；多 Load 各自 flush 时先到者会把后到者的键顶掉，故不能各自 flush）。
+ * [markProcessStart] 在 hook 初始化前先发出进程启动信号（用于崩溃循环保护），
+ * [flush] 由 `XposedEntry` 在本包**全部 Load 完成后**调用一次，合并上报已安装配置键。
+ * 两次上报携带同一个启动标记，App 侧只计一次进程启动。
  *
  * 由于 libxposed 的 `onPackageReady` 早于 `Application` 创建（API 文档：「is ready to create
- * Application」），此时通常拿不到进程上下文。因此 [flush] 会挂载一次
+ * Application」），此时通常拿不到进程上下文。因此上报会挂载一次
  * `Application.attach(Context)` 生命周期钩子，在上下文就绪后补发；若已就绪则直接上报。
  */
 object HookStatusReporter {
@@ -35,10 +36,29 @@ object HookStatusReporter {
     private var reported = false
 
     @Volatile
+    private var startupReported = false
+
+    @Volatile
+    private var startToken: String? = null
+
+    /** 是否存在晚于首次上报的运行期状态更新（允许再次广播）。 */
+    @Volatile
+    private var pendingUpdate = false
+
+    @Volatile
     private var attachHookInstalled = false
 
     @Volatile
     private var deferredRetryScheduled = false
+
+    @Volatile
+    private var deferredRetryAttempts = 0
+
+    @Volatile
+    private var initialDelayScheduled = false
+
+    @Volatile
+    private var initialDelayElapsed = false
 
     /** 记录一个本进程实际尝试安装的配置键（无论成功或失败）。 */
     @Synchronized
@@ -64,13 +84,97 @@ object HookStatusReporter {
     }
 
     /**
+     * 在 hook 初始化前上报一次进程启动信号。
+     *
+     * 即使后续 hook 初始化导致进程崩溃，App 侧也已收到本次启动，可由自动安全模式累计重启次数。
+     */
+    @Synchronized
+    fun markProcessStart(sourcePackage: String, sourceProcess: String) {
+        if (sourcePackage.isBlank()) return
+        pendingSource = sourcePackage to sourceProcess
+        ensureStartTokenLocked()
+        val context = currentApplication() ?: systemContext()
+        dispatchOrDelayLocked(context)
+    }
+
+    /**
      * 合并上报当前进程尝试安装的配置键；无任何尝试时静默跳过。
      */
     @Synchronized
     fun flush(sourcePackage: String, sourceProcess: String) {
         pendingSource = sourcePackage to sourceProcess
-        if (evaluatedKeys.isEmpty()) return
+        ensureStartTokenLocked()
+        if (evaluatedKeys.isEmpty() && !hasPendingReportLocked()) return
         val context = currentApplication() ?: systemContext()
+        dispatchOrDelayLocked(context)
+    }
+
+    /**
+     * 运行期更新单个配置键的真实状态（如原生补丁延迟生效、恢复成功或失败）。
+     *
+     * 与 [flush] 不同，允许在进程首次上报后再次发送；广播带状态更新标记，
+     * App 侧不会把它计为一次进程启动。
+     */
+    @Synchronized
+    fun publishUpdate(
+        sourcePackage: String,
+        sourceProcess: String,
+        key: String,
+        installed: Boolean,
+    ) {
+        if (key.isBlank()) return
+        pendingSource = sourcePackage to sourceProcess
+        ensureStartTokenLocked()
+        evaluatedKeys.add(key)
+        if (installed) {
+            failedKeys.remove(key)
+            installedKeys.add(key)
+        } else {
+            installedKeys.remove(key)
+            failedKeys.add(key)
+        }
+        pendingUpdate = true
+        val context = currentApplication() ?: systemContext()
+        dispatchOrDelayLocked(context)
+    }
+
+    @Synchronized
+    fun reset() {
+        installedKeys.clear()
+        evaluatedKeys.clear()
+        failedKeys.clear()
+        pendingSource = null
+        reported = false
+        startupReported = false
+        startToken = null
+        pendingUpdate = false
+        deferredRetryScheduled = false
+        deferredRetryAttempts = 0
+        initialDelayScheduled = false
+        initialDelayElapsed = false
+    }
+
+    private fun ensureStartTokenLocked(): String {
+        startToken?.let { return it }
+        val token = UUID.randomUUID().toString()
+        startToken = token
+        return token
+    }
+
+    private fun hasPendingReportLocked(): Boolean {
+        if (pendingSource == null) return false
+        if (!startupReported) return true
+        return evaluatedKeys.isNotEmpty() && (!reported || pendingUpdate)
+    }
+
+    @Synchronized
+    private fun dispatchOrDelayLocked(context: Context?) {
+        val source = pendingSource ?: return
+        val initialDelay = HookStatusReportPolicy.initialDelayMs(source.first, source.second)
+        if (initialDelay > 0L && !initialDelayElapsed) {
+            scheduleInitialReportLocked(initialDelay)
+            return
+        }
         if (context != null) {
             reportIfPending(context)
         } else {
@@ -80,11 +184,30 @@ object HookStatusReporter {
     }
 
     @Synchronized
-    fun reset() {
-        installedKeys.clear()
-        evaluatedKeys.clear()
-        failedKeys.clear()
-        reported = false
+    private fun scheduleInitialReportLocked(delayMs: Long) {
+        if (initialDelayScheduled) return
+        initialDelayScheduled = true
+        runCatching {
+            Handler(Looper.getMainLooper()).postDelayed({
+                onInitialDelayElapsed()
+            }, delayMs)
+        }.onFailure {
+            initialDelayScheduled = false
+            HookHelper.log("hook status: initial delay schedule failed", it)
+        }
+    }
+
+    @Synchronized
+    private fun onInitialDelayElapsed() {
+        initialDelayScheduled = false
+        initialDelayElapsed = true
+        if (!hasPendingReportLocked()) return
+        val context = currentApplication() ?: systemContext()
+        if (context != null) {
+            reportIfPending(context)
+        } else {
+            scheduleDeferredRetry()
+        }
     }
 
     /** 挂载 `Application.attach(Context)`，在进程上下文就绪后补发一次状态。 */
@@ -98,8 +221,14 @@ object HookStatusReporter {
                 .apply { isAccessible = true }
             HookHelper.intercept(attach) { chain ->
                 val result = chain.proceed()
-                val context = (chain.getArg(0) as? Context)?.let { it.applicationContext ?: it }
-                if (context != null) reportIfPending(context)
+                try {
+                    val context = (chain.getArg(0) as? Context)?.let { it.applicationContext ?: it }
+                    if (context != null) {
+                        synchronized(this) { dispatchOrDelayLocked(context) }
+                    }
+                } catch (t: Throwable) {
+                    HookHelper.log("hook status: attach report failed", t)
+                }
                 result
             }
         } catch (t: Throwable) {
@@ -111,16 +240,53 @@ object HookStatusReporter {
     @Synchronized
     private fun reportIfPending(context: Context) {
         val source = pendingSource ?: return
-        if (reported || evaluatedKeys.isEmpty()) return
-        report(
+        if (HookStatusReportPolicy.isSystemServer(source.first, source.second) &&
+            !systemServicesReady()
+        ) {
+            scheduleDeferredRetry()
+            return
+        }
+        val token = ensureStartTokenLocked()
+        if (!startupReported) {
+            val sent = report(
+                context = context,
+                sourcePackage = source.first,
+                sourceProcess = source.second,
+                installed = ArrayList(),
+                evaluated = ArrayList(),
+                failed = ArrayList(),
+                statusUpdate = false,
+                startupOnly = true,
+                startToken = token,
+            )
+            if (!sent) {
+                scheduleDeferredRetry()
+                return
+            }
+            startupReported = true
+            deferredRetryAttempts = 0
+        }
+        if (evaluatedKeys.isEmpty()) return
+        val statusUpdate = pendingUpdate && reported
+        if (reported && !statusUpdate) return
+        val sent = report(
             context = context,
             sourcePackage = source.first,
             sourceProcess = source.second,
             installed = ArrayList(installedKeys),
             evaluated = ArrayList(evaluatedKeys),
             failed = ArrayList(failedKeys),
+            statusUpdate = statusUpdate,
+            startupOnly = false,
+            startToken = token,
         )
-        reported = true
+        if (sent) {
+            reported = true
+            pendingUpdate = false
+            deferredRetryAttempts = 0
+        } else {
+            scheduleDeferredRetry()
+        }
     }
 
     private fun report(
@@ -130,7 +296,10 @@ object HookStatusReporter {
         installed: ArrayList<String>,
         evaluated: ArrayList<String>,
         failed: ArrayList<String>,
-    ) {
+        statusUpdate: Boolean,
+        startupOnly: Boolean,
+        startToken: String,
+    ): Boolean {
         try {
             val intent = Intent(HookStatusContract.ACTION_HOOKS_ACTIVE)
                 .setComponent(
@@ -145,21 +314,26 @@ object HookStatusReporter {
                 .putStringArrayListExtra(HookStatusContract.EXTRA_INSTALLED_KEYS, installed)
                 .putStringArrayListExtra(HookStatusContract.EXTRA_EVALUATED_KEYS, evaluated)
                 .putStringArrayListExtra(HookStatusContract.EXTRA_FAILED_KEYS, failed)
+                .putExtra(HookStatusContract.EXTRA_STATUS_UPDATE, statusUpdate)
+                .putExtra(HookStatusContract.EXTRA_STARTUP_ONLY, startupOnly)
+                .putExtra(HookStatusContract.EXTRA_START_TOKEN, startToken)
                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES or Intent.FLAG_RECEIVER_FOREGROUND)
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-                val options = BroadcastOptions.makeBasic().apply {
-                    setShareIdentityEnabled(true)
-                }
-                context.sendBroadcast(intent, null, options.toBundle())
-            } else {
-                context.sendBroadcast(intent)
+            val options = BroadcastOptions.makeBasic().apply {
+                setShareIdentityEnabled(true)
             }
-            HookHelper.log(
-                "hook status reported: installed=$installed failed=$failed @ $sourceProcess"
-            )
+            context.sendBroadcast(intent, null, options.toBundle())
+            if (startupOnly) {
+                HookHelper.log("hook startup reported @ $sourceProcess token=$startToken")
+            } else {
+                HookHelper.log(
+                    "hook status reported: installed=$installed failed=$failed update=$statusUpdate @ $sourceProcess"
+                )
+            }
+            return true
         } catch (t: Throwable) {
             HookHelper.log("hook status report failed @ $sourceProcess", t)
+            return false
         }
     }
 
@@ -172,7 +346,7 @@ object HookStatusReporter {
 
     /**
      * system_server 等没有 Application 的进程：退回系统上下文上报。
-     * `flush` 调用时机可能早于系统上下文创建，拿不到时由 [scheduleDeferredRetry] 稍后补发。
+     * `markProcessStart` / `flush` 调用时机可能早于系统上下文创建，拿不到时由 [scheduleDeferredRetry] 稍后补发。
      */
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     private fun systemContext(): Context? = runCatching {
@@ -191,17 +365,55 @@ object HookStatusReporter {
         null
     }.getOrNull()
 
-    /** 延迟补发一次（系统上下文通常会在 system_server 启动稍后创建）。 */
+    /** system_server 启动初期检查 AMS / PMS 是否已注册，避免服务未就绪时广播失败。 */
+    @SuppressLint("PrivateApi")
+    private fun systemServicesReady(): Boolean {
+        val checkService = runCatching {
+            Class.forName("android.os.ServiceManager")
+                .getMethod("checkService", String::class.java)
+        }.getOrNull() ?: return true
+        val activityReady = runCatching { checkService.invoke(null, "activity") != null }
+            .getOrDefault(true)
+        val packageReady = runCatching { checkService.invoke(null, "package") != null }
+            .getOrDefault(true)
+        return HookStatusReportPolicy.shouldAttemptSend(
+            systemServer = true,
+            activityServiceReady = activityReady,
+            packageServiceReady = packageReady,
+        )
+    }
+
+    /** 延迟补发（系统上下文或 AMS 尚未就绪时最多重试 [HookStatusReportPolicy.MAX_RETRIES] 次）。 */
     @Synchronized
     private fun scheduleDeferredRetry() {
         if (deferredRetryScheduled) return
+        val delayMs = HookStatusReportPolicy.retryDelayMs(deferredRetryAttempts)
+        if (delayMs == null) {
+            HookHelper.log("hook status: deferred retry exhausted @ ${pendingSource?.second}")
+            return
+        }
         deferredRetryScheduled = true
+        deferredRetryAttempts++
         runCatching {
             Handler(Looper.getMainLooper()).postDelayed({
-                val context = currentApplication() ?: systemContext() ?: return@postDelayed
-                reportIfPending(context)
-            }, DEFERRED_RETRY_MS)
-        }.onFailure { HookHelper.log("hook status: deferred retry unavailable", it) }
+                onDeferredRetry()
+            }, delayMs)
+        }.onFailure {
+            deferredRetryScheduled = false
+            HookHelper.log("hook status: deferred retry unavailable", it)
+        }
+    }
+
+    @Synchronized
+    private fun onDeferredRetry() {
+        deferredRetryScheduled = false
+        if (!hasPendingReportLocked()) return
+        val context = currentApplication() ?: systemContext()
+        if (context != null) {
+            reportIfPending(context)
+        } else {
+            scheduleDeferredRetry()
+        }
     }
 
     private fun moduleVersionCode(context: Context): Long = runCatching {
@@ -209,6 +421,4 @@ object HookStatusReporter {
             .getPackageInfo(HookStatusContract.MODULE_PACKAGE, 0)
             .longVersionCode
     }.getOrDefault(0L)
-
-    private const val DEFERRED_RETRY_MS = 5_000L
 }

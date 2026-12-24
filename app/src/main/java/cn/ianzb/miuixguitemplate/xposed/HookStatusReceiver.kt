@@ -12,10 +12,11 @@ import cn.ianzb.miuixguitemplate.prefs.OptionRegistry
  *
  * 安全校验（防止任意应用伪造「已生效」证据）：
  * 1. 动作匹配；
- * 2. 发送者校验：优先用 `sentFromUid` + `getPackagesForUid` 确认真实来源包；
- *    若某些 ROM/框架未透传发送者 UID，则退回「来源包必须是 App 已声明的目标包」；
- * 3. 模块 versionCode 必须与当前一致（0 视为未知、放行）；
- * 4. 上报的键必须是 App 已声明的配置键子集。
+ * 2. 发送者校验：必须能通过 `sentFromUid` + `getPackagesForUid` 确认真实来源包；
+ *    身份不可用或来源包不属于该 UID 时直接拒绝，不信任发送方自报信息；
+ * 3. 来源进程名、启动标记格式与上报键数量有界；
+ * 4. 模块 versionCode 必须与当前一致（0 视为未知、放行）；
+ * 5. 上报的键必须是 App 已声明的配置键子集，且该键的目标包包含来源包。
  */
 class HookStatusReceiver : BroadcastReceiver() {
 
@@ -23,33 +24,43 @@ class HookStatusReceiver : BroadcastReceiver() {
         if (intent.action != HookStatusContract.ACTION_HOOKS_ACTIVE) return
 
         val sourcePackage = intent.getStringExtra(HookStatusContract.EXTRA_SOURCE_PACKAGE)
-        val specs = OptionRegistry.all()
-        val knownKeys = specs.mapTo(HashSet()) { it.key }
-        val declaredTargets = specs.flatMapTo(HashSet()) { it.targetPackages }
         val senderUid = runCatching { sentFromUid }.getOrDefault(-1)
-        val pakOk = if (senderUid >= 0) {
-            val senderPackages = context.packageManager
-                .getPackagesForUid(senderUid)
-                .orEmpty()
-                .toList()
-            sourcePackage != null && sourcePackage in senderPackages
+        val senderPackages = if (senderUid >= 0) {
+            runCatching { context.packageManager.getPackagesForUid(senderUid)?.toList() }.getOrNull()
         } else {
-            // 身份不可用时的兜底：来源包必须是已声明的目标包（仍能挡住无关应用伪造）。
-            sourcePackage != null && sourcePackage in declaredTargets
+            null
         }
-        if (!pakOk) {
-            Log.w(TAG, "rejected hook report: identity/package mismatch uid=$senderUid pkg=$sourcePackage")
+        val source = HookStatusTrustPolicy.verifiedSource(senderUid, senderPackages, sourcePackage)
+        if (source == null) {
+            Log.w(TAG, "rejected hook report: untrusted sender uid=$senderUid pkg=$sourcePackage")
             return
         }
-        val source = requireNotNull(sourcePackage)
 
-        // 目标进程成功装载 hook 即视为一次进程启动，用于安全模式的崩溃循环计数。
-        SafeModeReader.initialize(context)
-        SafeModeReader.recordProcessStart(
-            source,
-            intent.getStringExtra(HookStatusContract.EXTRA_SOURCE_PROCESS) ?: source,
-        )
+        val sourceProcess = intent.getStringExtra(HookStatusContract.EXTRA_SOURCE_PROCESS).orEmpty()
+        if (!HookStatusTrustPolicy.isValidProcessName(sourceProcess)) {
+            Log.w(TAG, "rejected hook report: invalid source process from $source")
+            return
+        }
+        val startToken = intent.getStringExtra(HookStatusContract.EXTRA_START_TOKEN)
+        if (!HookStatusTrustPolicy.isValidStartToken(startToken)) {
+            Log.w(TAG, "rejected hook report: invalid start token from $source")
+            return
+        }
 
+        val rawInstalled = intent.getStringArrayListExtra(HookStatusContract.EXTRA_INSTALLED_KEYS)
+        val rawEvaluated = intent.getStringArrayListExtra(HookStatusContract.EXTRA_EVALUATED_KEYS)
+        val rawFailed = intent.getStringArrayListExtra(HookStatusContract.EXTRA_FAILED_KEYS)
+        if (!HookStatusTrustPolicy.rawKeyListWithinLimit(rawInstalled) ||
+            !HookStatusTrustPolicy.rawKeyListWithinLimit(rawEvaluated) ||
+            !HookStatusTrustPolicy.rawKeyListWithinLimit(rawFailed)
+        ) {
+            Log.w(TAG, "rejected hook report: key list exceeds bound from $source")
+            return
+        }
+
+        val specs = OptionRegistry.all().associateBy { it.key }
+        val startupOnly = intent.getBooleanExtra(HookStatusContract.EXTRA_STARTUP_ONLY, false)
+        val statusUpdate = intent.getBooleanExtra(HookStatusContract.EXTRA_STATUS_UPDATE, false)
         val reportedVersion = intent.getLongExtra(HookStatusContract.EXTRA_MODULE_VERSION, 0L)
         HookStatusStore.initialize(context)
         val currentVersion = HookStatusStore.currentVersionCode()
@@ -57,24 +68,22 @@ class HookStatusReceiver : BroadcastReceiver() {
             Log.w(TAG, "rejected hook report: module version mismatch ($reportedVersion != $currentVersion)")
             return
         }
+        // 目标进程在 hook 初始化前先发送启动信号，用于自动安全模式的崩溃循环计数；
+        // 后续生效状态上报携带同一启动标记，不重复计数；运行期状态更新不代表新进程启动。
+        if (!statusUpdate) {
+            SafeModeReader.initialize(context)
+            SafeModeReader.recordProcessStart(source, sourceProcess, startToken)
+        }
+        if (startupOnly) return
 
-        val applied = intent
-            .getStringArrayListExtra(HookStatusContract.EXTRA_INSTALLED_KEYS)
-            .orEmpty()
-            .filter { it in knownKeys }
-        val failed = intent
-            .getStringArrayListExtra(HookStatusContract.EXTRA_FAILED_KEYS)
-            .orEmpty()
-            .filter { it in knownKeys }
-        val evaluated = intent
-            .getStringArrayListExtra(HookStatusContract.EXTRA_EVALUATED_KEYS)
-            .orEmpty()
-            .filter { it in knownKeys }
+        val applied = HookStatusTrustPolicy.filterAllowedKeys(rawInstalled, specs, source)
+        val failed = HookStatusTrustPolicy.filterAllowedKeys(rawFailed, specs, source)
+        val evaluated = HookStatusTrustPolicy.filterAllowedKeys(rawEvaluated, specs, source)
         if (evaluated.isEmpty()) {
             Log.w(
                 TAG,
                 "rejected hook report: no evaluated known keys from $source " +
-                    "(reported=${intent.getStringArrayListExtra(HookStatusContract.EXTRA_INSTALLED_KEYS)}, known=${knownKeys.size})"
+                    "(reported=${rawInstalled?.size ?: 0}, known=${specs.size})"
             )
             return
         }

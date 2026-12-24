@@ -4,6 +4,8 @@
 
 > 阅读前置：[接口文档](API.md) · [模块开发工作流](WORKFLOW.md)（真机 `adb` 授权、隐私与合规）。
 >
+> **强制规范**：所有 NativeHook 的行为、安全红线与验收门槛见 [`NATIVE_HOOK_SPEC.md`](NATIVE_HOOK_SPEC.md)；本文与其同时生效。
+>
 > **术语约定**：本项目统一使用 **NativeHook**（面向 Rust 应用的原生 Hook）与 **JavaHook**（Java/Kotlin Hook）两个词；早期草稿中的 `rusthook` 已全部更名为 `nativehook`（含目录、Cargo 包名与日志 TAG）。
 
 ---

@@ -3,7 +3,7 @@
 本文档描述模板对外暴露的全部接口，按模块划分：Hook 封装、DexKit 缓存、配置系统、服务与状态、UI 组件、二级页面模板，以及接入步骤。
 
 - 模块结构：`:app`（UI + 服务绑定 + 配置）与 `:hook`（libxposed 入口 + Hook 封装 + 原生 Hook 封装 + DexKit）
-- 底层：`io.github.libxposed:api:102.0.0`（compileOnly）、`io.github.libxposed:service:102.0.0`、`org.luckypray:dexkit:2.2.0`
+- 底层：`io.github.libxposed:api:102.0.0`（compileOnly）、`io.github.libxposed:service:102.0.0`、`org.luckypray:dexkit:2.3.1`
 - UI：`top.yukonga.miuix.kmp`
 
 ---
@@ -191,7 +191,7 @@ class PackageTarget(
 
 ### 1.10 原生 Hook 封装
 
-包名：`cn.ianzb.miuixguitemplate.hook.nativehook`。与 [1.1 `HookHelper`](#11-hookhelper) 对称，负责把原生库「声明 / 加载 / 开关 / 状态」接进模板链路；真正的 hook 由原生库导出的 `native_init` 完成。完整原理与工作流见 [原生 Hook 指南](NATIVE_HOOK.md)。
+包名：`cn.ianzb.miuixguitemplate.hook.nativehook`。与 [1.1 `HookHelper`](#11-hookhelper) 对称，负责把原生库「声明 / 加载 / 开关 / 状态」接进模板链路；真正的 hook 由原生库导出的 `native_init` 完成。完整原理与工作流见 [原生 Hook 指南](NATIVE_HOOK.md)，原生实现的行为、安全与验收要求见 [原生 Hook 实现规范](NATIVE_HOOK_SPEC.md)。
 
 ```kotlin
 data class NativeLibrarySpec(
@@ -235,7 +235,7 @@ class MyLoad : BaseLoad() {
 }
 ```
 
-原生侧入口契约（Rust，导出 C ABI）见 `hook/src/main/rust/nativehook/src/lib.rs`；`.so` 文件名需写入 `META-INF/xposed/native_init.list`；用 `cargo-ndk` 构建，Gradle 不参与 Rust 编译。完整流程见 [原生 Hook 指南](NATIVE_HOOK.md)。
+原生侧入口契约（Rust，导出 C ABI）见 `hook/src/main/rust/nativehook/src/lib.rs`；`.so` 文件名需写入 `META-INF/xposed/native_init.list`；用 `cargo-ndk` 构建，Gradle 不参与 Rust 编译。完整流程见 [原生 Hook 指南](NATIVE_HOOK.md)，原生实现必须遵守 [原生 Hook 实现规范](NATIVE_HOOK_SPEC.md)。
 
 ### 1.11 版本筛选（`HookVersionGate`）
 
@@ -502,6 +502,8 @@ object ConfigBackup {
 
 备份文件用 `backupVersion` 标识格式版本。`appSettings` 保存主题、Monet 种子色、语言、导航、背景模糊、启动检查更新和桌面图标设置。`featureSettings` 保存功能偏好与设备类型覆盖，`safeModePackages` 保存已启用安全模式的包名。新版备份恢复这三组配置，旧版平铺 JSON 按原有的合并方式恢复功能偏好。
 
+设置页在后台限量读取并校验备份，成功后在主线程应用。应用列表允许最多 512 项，文本上限 256 Ki 字符。已登记的文本和包名列表可通过 OptionSpec.textValidator 附加校验。
+
 LSPosed 的授权范围由系统管理。崩溃计数、运行状态、缓存与已下载的 APK 由设备单独维护。
 
 ### 3.6 Hook 侧读取
@@ -561,7 +563,7 @@ object XposedServiceManager {
 ```kotlin
 object RootHelper {
     fun isRootAvailable(): Boolean
-    fun exec(command: String): Boolean
+    internal fun exec(command: String, logFailure: Boolean = true): Boolean
     fun deleteDexKitCache(packages: List<String>, cacheDirName: String): Boolean
 }
 ```
@@ -602,7 +604,7 @@ object SafeModeReader {
 
 **兜底机制（`:hook` 的 `SafeModeManager`）**
 
-- 进程每次成功装载 hook 后由入口统一上报一次「启动」；上报来自含 `:` 的子进程时不计入，避免与主进程混合误判。
+- 初始化前上报启动信号，后续状态复用同一启动标记。仅统计主进程，系统框架只统计 system_server。目标应用更新后重新计数。
 - 15s 存活窗口内的重复启动计为一次疑似崩溃并累加，达到阈值（3 次）后自动进入安全模式，跳过该包全部 hook；启动间隔超过 15s 会重置计数。
 - 在应用内主动重启目标应用（含「重启系统界面」）后，其 30s 内的下一次启动不计入计数。
 - 关键进程：`android` / `system` / `com.android.systemui` / `com.miui.home`。
@@ -667,7 +669,7 @@ object HookStatusStore {
 fun rememberHookStatus(spec: OptionSpec): HookStatus   // 见 5.3
 ```
 
-- `HookStatusReceiver` 校验：动作匹配 → 发送者身份可用（`sentFromUid`）→ `getPackagesForUid` 含来源包 → 模块 `versionCode` 一致（0 视为未知放行）→ `evaluated` 非空且上报键均为 App 已声明键。任一不满足即拒绝。
+- HookStatusReceiver 核对系统提供的发送身份、来源包、进程、版本和启动标记。启动信号不写入功能状态。状态上报按功能目标过滤，未匹配已登记评估键时丢弃。
 - `HookStatusStore.statusFor()` 只负责「等待 / 已生效 / 未生效」；「不可用」由 `rememberHookStatus()` 在 UI 层先判断作用域与 `deviceScope`，再决定是否查询存储。`record()` 中的 `failed` 键会从成功集合移除，后续按「未生效」展示。
 - `HookStatusStore` 使用 **device-protected** 偏好，按 `versionCode` + `Settings.Global.BOOT_COUNT` 作用域：旧版本 / 上一次开机的证据自动丢弃。
 - **优化点**：不依赖系统签名级 `INTERACT_ACROSS_USERS` 权限（普通模块即可用），改用发送者 UID → 包集合校验防伪造；上报为 `applied` / `failed` / `evaluated` 键集合而非定长位掩码，天然支持任意数量与多进程功能合并。
@@ -1136,7 +1138,7 @@ fun SubPageScaffold(
 - 顶栏前景始终避让系统安全区，返回按钮和操作按钮在顶部胶囊、左侧面板和无侧栏时都遵循该规则。搜索框与搜索结果共享横向边距，顶部胶囊另外为搜索内容预留顶部空间。
 - 横屏向左和向右旋转时，分别使用窗口实际的左、右 inset。挖孔避让随挖孔所在侧变化，侧栏让位按布局方向应用在面板侧。背景和玻璃采样层保持全宽，页面内容在测量时读取实时侧栏留白。
 
-#### miuix 0.9.5 组件用法（rc05）
+#### miuix 0.9.5 组件用法（rc06）
 
 - rc03 用可变字重的 `miuix-icons-symbol` 替代旧图标模块。模板以 `MiuixIcons.Symbol` 提供导航、顶栏与搜索图标，接受 `ImageVector` 的组件通过 `toImageVector()` 接入。主页、设置和复制使用 `AppOutlineIcons` 中的线框矢量，主页模块状态水印使用独立矢量。
 - 设置分组的标题和卡片行使用稳定的列表键与 `Modifier.animateItem()`。Monet 模式切换时，取色行淡入或淡出，后续项目平滑移动。
