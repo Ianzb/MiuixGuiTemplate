@@ -26,8 +26,10 @@ import cn.ianzb.miuixguitemplate.prefs.OptionSpec
 import cn.ianzb.miuixguitemplate.prefs.OptionType
 import cn.ianzb.miuixguitemplate.ui.component.AppLazyPage
 import cn.ianzb.miuixguitemplate.ui.component.AppTopAppBarIconAction
+import cn.ianzb.miuixguitemplate.ui.component.search.APP_SEARCH_OVERLAY_TRANSITION_MS
 import cn.ianzb.miuixguitemplate.ui.component.search.AppSearchIndex
 import cn.ianzb.miuixguitemplate.ui.util.LocalPreferenceBackdrop
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -195,7 +197,8 @@ fun HookOptionsPage(
                 }
             }
         }
-        AppSearchIndex.putAll(labels)
+        val subPageKeys = searchTargets.filterValues { it is SearchTarget.SubPage }.keys
+        AppSearchIndex.putAll(labels, subPageKeys)
     }
 
     // 全局搜索命中后：滚动到对应分区（并高亮 / 收起顶栏），或直接打开对应子页面。
@@ -203,6 +206,8 @@ fun HookOptionsPage(
         val key = externalSearchKey ?: return@LaunchedEffect
         when (val target = searchTargets[key]) {
             is SearchTarget.Section -> {
+                // 等搜索浮层收起后再滚动定位，避免浮层淡出与页面滚动、强调闪烁同时播放。
+                delay(APP_SEARCH_OVERLAY_TRANSITION_MS)
                 val index = sections.indexOf(target.section)
                 val offset = if (topContent != null) 1 else 0
                 listState.animateScrollToItem(offset + index)
