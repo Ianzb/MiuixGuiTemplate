@@ -703,10 +703,13 @@ fun rememberHookStatus(spec: OptionSpec): HookStatus   // 见 5.3
 | `AppPickerContract` | `rememberLauncherForActivityResult(remember { AppPickerContract() })` | 使用 `launch(AppPickerRequest(selected = packages))` 预选并多选，传 `multiple = false` 切换单选。可传 `launcherOnly`、`excluded`、`disabled` 与 `allowEmpty`。取消返回 null，确认返回包名列表。调用方负责保存和申请作用域。 |
 | `HookPackageListCard` | `AppArrowPreference` + `AppPickerContract` | 独立应用多选页，支持按名称或包名搜索、仅看已选，右上角确认，返回取消，驱动页面右上角「重启应用」按钮 |
 | `HookOptionView` | 分发器 | 按 `OptionSpec.type` 渲染对应组件 |
-| `HookOptionsPage` | `Scaffold` + 分区列表 | 通用功能页面（顶栏 + 分区列表；搜索由导航容器统一提供） |
-| `HookSubPage` | — | 子页面搜索入口：把子页面（支持多级嵌套）内的功能并入全局搜索 |
-| `AppSectionCard` | `SmallTitle` + `Card` | 统一分组卡片容器：自动带「标题 + 卡片 + 外边距」，`topSpace` 控制首组与顶栏的距离，`colors` 供高亮复用；所有页面用它，禁止再手写 12dp 内边距 |
-| `HookSectionCard` | `AppSectionCard` | 组件分区卡片（基于 `AppSectionCard`）；`flashToken` 递增时卡片变灰闪烁两次（搜索跳转强调） |
+| `HookOptionsPage` | `Scaffold` + 分区列表 | 通用功能页面（顶栏 + 分区列表；搜索由导航容器统一提供）；搜索命中本页卡片时滚动定位并灰色闪烁，命中子页面项时交接目标键并打开二级页面 |
+| `HookSectionList` | `LazyColumn` + `HookSectionCard` | 二级页面 / 自定义页面复用的分区列表：接入与 `HookOptionsPage` 相同的搜索定位与灰色闪烁（消费 `AppSearchJump` 交接键，也支持 `externalSearchKey`） |
+| `HookSubPage` | — | 子页面搜索入口：把子页面（支持多级嵌套）内的功能并入全局搜索，命中后打开页面并闪烁其中的目标卡片 |
+| `AppSectionCard` | `SmallTitle` + `Card` | 统一分组卡片容器：自动带「标题 + 卡片 + 外边距」，`topSpace` 控制首组与顶栏的距离，`colors` 供更换整组底色；所有页面用它，禁止再手写 12dp 内边距 |
+| `HookSectionCard` | `AppSectionCard` | 组件分区卡片（基于 `AppSectionCard`）；搜索定位高亮只作用于命中的单张卡片（由 `HookOptionsPage` / `HookSectionList` 传入 `HookOptionView` 的 `modifier`），不再整组变色 |
+| `SearchJump`（`ui/component/pref/SearchJump.kt`） | — | 搜索结果定位与灰色闪烁的统一实现：目标解析 `buildSearchTargets`、可视性增量 `searchJumpVisibilityDelta`、卡片级高亮 `searchJumpHighlight` / `playSearchJumpHighlight`、状态与执行 `SearchJumpState` / `executeJump`（规范见 5.10） |
+| `AppSearchJump`（`ui/component/search/AppSearchJump.kt`） | — | 二级页面搜索定位交接：父页面打开二级页前登记目标配置键，目标页的 `HookSectionList` 消费后定位闪烁 |
 | `AppSearchOverlay` | `GlassSearchOverlay` | 全局搜索界面，接入应用的系统安全区和模糊开关 |
 | `AppSearchState` / `AppSearchIndex` | — | 搜索展开状态 / 「配置键 → 分区、子页面路径与目标类型」索引 |
 
@@ -778,7 +781,7 @@ fun ensureScopeFor(spec: OptionSpec)
 
 ### 5.4 通用页面 `HookOptionsPage`
 
-一次性获得「顶栏 + 分区列表」的完整布局。页面本身不含搜索栏：搜索界面由导航容器统一提供（见 [5.10](#510-全局搜索与底栏宽度)），命中本页配置项时通过 `externalSearchKey` 滚动定位到对应分区（不内联渲染组件）；子页面（含多级嵌套）功能可通过 `subPages` 并入同一搜索，命中后直接打开对应子页面。
+一次性获得「顶栏 + 分区列表」的完整布局。页面本身不含搜索栏：搜索界面由导航容器统一提供（见 [5.10](#510-全局搜索与底栏宽度)），命中本页配置项时通过 `externalSearchKey` 定位到命中项所在的目标卡片并灰色闪烁（统一规范见 [5.10 搜索结果定位与高亮规范](#510-全局搜索与底栏宽度)）；子页面（含多级嵌套）功能可通过 `subPages` 并入同一搜索，命中后交接目标键并直接打开对应子页面，由该页面的 `HookSectionList` 定位并闪烁目标卡片。
 
 ```kotlin
 data class HookSection(
@@ -819,10 +822,12 @@ fun HookSectionCard(
 
 分区标题默认**单语言**（仅 `titleRes`）。`titleEn` 仅为模板示例保留，用 `hookSectionTitle(section)` 可拼出 `中文（English）`（例如 `开关卡片（SwitchPreference）`）；**实际功能页不要传 `titleEn`**，英文组件名以本文档 5.1 为准。
 
+> 二级页面 / 自定义页面需要同样的搜索定位与灰色闪烁时，使用 [6.1](#61-subpagescaffold) 的 `HookSectionList`；不要复制本页的定位逻辑。
+
 行为：
 - 自动把本页分区与 `subPages`（**含多级嵌套 `HookSubPage.subPages`**）内的全部 `OptionSpec` 注册到 `OptionRegistry`，标题 / 摘要接入全局搜索。
 - **页面本身不再内联搜索栏**：搜索界面统一由导航容器提供（见 [5.10](#510-全局搜索与底栏宽度)），入口在底部玻璃底栏右侧的搜索按钮与各主页面顶栏的搜索按钮。
-- 命中本页的配置项时通过 `externalSearchKey` 传入：本页分区则**滚动定位**到对应分区，子页面功能则调用对应层级 `HookSubPage.onOpen()` **直接打开目标页面**，处理完调用 `onExternalSearchHandled()` 清空状态。
+- 命中本页的配置项时通过 `externalSearchKey` 传入：本页配置项则**滚动定位到目标卡片并灰色闪烁该卡片**（不是整个分区；规则见 5.10「搜索结果定位与高亮规范」），子页面功能则先通过 `AppSearchJump.request(specKey)` 交接目标键、再调用对应层级 `HookSubPage.onOpen()` **直接打开目标页面**（由 `HookSectionList` 定位并闪烁）；处理完调用 `onExternalSearchHandled()` 清空状态。
 - 搜索结果摘要显示所属分区 / 子页面多级路径（由本页登记的 `AppSearchIndex` 提供），并包含通过 `masterKey` 引用的配置项（如滑块主开关）。
 - 箭头卡片点击回调 `onArrowClick(spec)`。
 - **重启应用**：当分区内存在 `PACKAGE_LIST` 选项，或传入 `customActionPackages` 时，顶栏右上角出现「重启」图标按钮。点击弹出 `QuickActionDialog`：每行右侧勾选应用（默认全选），底部左侧「全选 / 全不选」、右侧「重启」（无勾选时禁用），对选中包批量重启（需 Root），完成后弹出成功提示（`quick_action_restart_success`；缺少 Root 时为 `scope_restart_need_root`）。
@@ -1070,14 +1075,67 @@ Scaffold                     ← 只负责弹层：无顶栏 / 底栏，contentW
 
 - 结果来源：`OptionRegistry.search(context, query)`（功能页启动时注册了全部配置项，含子页面内的功能）。
 - 结果摘要：`AppSearchIndex`（由 `HookOptionsPage` 登记「配置键 → 分区 / 子页面标题路径」，同时记录目标是否为子页面）。
-- 点击分区结果：`MainActivity` 关闭搜索、把配置键作为 `pendingSearchKey` 传给 `FeaturesPageView`；`HookOptionsPage` 等搜索浮层收起动画（400ms）结束后再 `animateScrollToItem` 并闪烁强调，避免浮层淡出与页面滚动/闪烁叠加。
-- 点击子页面结果：保持搜索会话展开，清除输入焦点并收起键盘；`HookOptionsPage` 调用 `HookSubPage.onOpen()` 打开子页面，搜索页随 `Main` 条目作为下层页面参与标准页面转场，并保留关键词、结果和列表滚动位置，返回时原样露出。再次返回才关闭搜索。
-- 跳转后的收尾（`HookOptionsPage`）：
-  - **顶栏收起 + 渐变模糊**：`animateScrollToItem` 是程序化滚动、不经过 `nestedScroll`，顶栏不会像手指下滑那样自动收起；
-    因此落位后按「手动滑到该位置」的结果补写 `TopAppBarState.heightOffset = heightOffsetLimit`（收起大标题）
-    与 `contentOffset = -饱和距离`（出现带区 / 渐进模糊）。
-  - **强调目标位置**：目标分区卡片播放两次「变灰闪烁」（`Card` 底色在 `surfaceContainer` 与 `onSurface` 之间插值，
-    每轮 160ms 渐入 + 300ms 渐出），由 `HookSectionCard(flashToken)` 触发，递增 token 即可重放。
+- 点击本页结果：`MainActivity` 关闭搜索、把配置键作为 `pendingSearchKey` 传给 `FeaturesPageView`；`HookOptionsPage` 收到 `externalSearchKey` 后**立即**回调 `onExternalSearchHandled()` 并转成页内定位请求（`SearchJumpRequest`），后续等待、滚动与高亮都在请求 effect 中按下面「搜索结果定位与高亮规范」执行。
+- 点击子页面结果：保持搜索会话展开，清除输入焦点并收起键盘；`HookOptionsPage` 先调用 `AppSearchJump.request(specKey)` 交接目标键，再调用 `HookSubPage.onOpen()` 打开子页面，搜索页随 `Main` 条目作为下层页面参与标准页面转场，并保留关键词、结果和列表滚动位置，返回时原样露出。再次返回才关闭搜索。目标页面使用 `HookSectionList` 时，会在进入转场落位后滚动定位并灰色闪烁命中的卡片（见下方第 5 条）。
+
+**搜索结果定位与高亮规范（强制统一）**
+
+所有接入全局搜索的页面都通过 `HookOptionsPage` / `HookSectionList` 的搜索跳转逻辑完成定位与强调（实现位于 `ui/component/pref/SearchJump.kt`、`HookOptionsPage.kt`、`HookSectionList.kt` 与 `ui/component/search/AppSearchJump.kt`）。**不得**在页面里另写一套滚动 / 闪烁逻辑，也不得在调用处改写本节规定的目标、层级与数值。
+
+**1. 目标解析（`buildSearchTargets`）**
+
+- 配置键映射为 `SearchTarget`：本页配置项 → `SearchTarget.Section(section, specKey)`；子页面配置项 → `SearchTarget.SubPage(subPage, path, specKey)`（打开子页面并把 `specKey` 交接给该页面的 `HookSectionList` 定位闪烁）。
+- **直接命中优先**：配置项自身的 `key` 永远指向它自己所在的分区与卡片；`masterKey`（如滑块的主开关键）只有在未被任何配置项直接占用时，才作为别名指向引用它的那张卡片。
+- 同一别名被多处引用时先出现的生效。
+- **目标卡片 = 命中的那一张 `OptionSpec` 渲染块**，不是整个分区卡片组：滑块（主开关行 + 滑块行）、单选组（整组单选项）等一个 `OptionSpec` 对应的全部行视为同一张卡片。
+
+**2. 时序（与搜索浮层 / 页面转场隔离）**
+
+- 本页目标：先等搜索浮层收起动画 `APP_SEARCH_OVERLAY_TRANSITION_MS`（400 ms）结束，再开始滚动与高亮；**禁止**在浮层淡出期间同时播放页面滚动或闪烁。
+- 子页面目标：交接目标键后立即打开目标页面；二级页面进入组合后再等页面进入转场落位 `SEARCH_JUMP_SUBPAGE_ENTER_WAIT_MS`（500 ms，对应 `NavTransitions.MiuixDefault` 的 500 ms 程序化转场）再滚动与高亮；独立 Activity 二级页（`BaseSubPageActivity`）同样等待该时长。
+- 新的定位请求会接管并取消旧请求的定位与高亮；用户手势打断滚动时以用户操作为准（放弃本次定位与高亮）。
+
+**3. 自动翻到对应位置（两步滚动 + 顶栏同步）**
+
+1. **分区锚点**：`animateScrollToItem(sectionItemIndex)`，其中 `sectionItemIndex = (topContent != null ? 1 : 0) + sections.indexOf(section)`（二级页面 `HookSectionList` 无前置项，取 0）。落位后该分区的 `SmallTitle`（无标题时为卡片顶边）紧贴顶栏下沿。
+2. **目标卡片完整可见**：用 `onGloballyPositioned` 坐标锚点取得目标卡片相对分区项根节点的纵向偏移，换算出卡片在可视区坐标系中的位置（可视区顶部 = 顶栏下沿 = `0`；卡片顶边 = `LazyListItemInfo.offset` + 卡片相对分区项的纵向偏移；可视区高度 = `viewportEndOffset - afterContentPadding`），再按 `searchJumpVisibilityDelta` 追加一次最小 `animateScrollBy(delta)`：
+
+   | 情况 | 处理 |
+   |---|---|
+   | 卡片已完整落在「顶栏下沿 ~ 底部内边距上沿」之间 | 不追加滚动 |
+   | 卡片底边越过可视区底部 | 向下滚动到卡片底边与可视区底部对齐（最小滚动量） |
+   | 卡片顶边越过可视区顶部 | 回滚到卡片顶边与可视区顶部对齐 |
+   | 卡片高度 ≥ 可视区高度 | 卡片顶边对齐可视区顶部（优先展示上半部分，分区小标题可被滚出） |
+
+   > 定位只允许上述两次列表滚动，**禁止**通过改 `contentPadding`、插入占位项或直接改写 `firstVisibleItemIndex` 来凑位置；卡片在可视区内时不得额外滚动。
+3. **顶栏状态同步**：`animateScrollToItem` / `animateScrollBy` 是程序化滚动，不经过 `nestedScroll`，顶栏不会自动折叠。两次滚动结束后按最终滚动位置补齐为「手动滑到该位置」应有的状态：
+   - 列表已离开顶部（`firstVisibleItemIndex > 0` 或 `firstVisibleItemScrollOffset > 0`）：`TopAppBarState.heightOffset = heightOffsetLimit`（收起大标题）且 `contentOffset = -饱和距离`（`max(RampStart + RampDistance, ProgressiveBlurRampDistance)`，带区 / 渐进模糊饱和）；
+   - 列表仍在顶部：`heightOffset = 0` 且 `contentOffset = 0`（顶栏展开、带区 / 模糊复位）。
+   - `heightOffsetLimit` 在顶栏首次测量前是 `-Float.MAX_VALUE`，必须先判定 `heightOffsetLimit < 0f && heightOffsetLimit > -10_000f` 才能写入。
+
+**4. 目标卡片高亮（`searchJumpHighlight` / `playSearchJumpHighlight`）**
+
+- **范围**：只作用于目标卡片的根节点（通过 `HookOptionView(modifier = …)` 传入），**严禁**用分区 `Card` 底色、整个分区卡片组或分区标题来高亮；同组其他卡片、分区标题与页面背景都不变色。
+- **颜色（灰色闪烁）**：`MiuixTheme.colorScheme.onSurface` 以半透明矩形叠加在卡片背面（`Modifier.drawBehind` → `drawRect`），峰值不透明度 `SEARCH_JUMP_HIGHLIGHT_PEAK_ALPHA = 0.12f`；浅色主题向黑灰压暗、深色主题向浅灰提亮（等价于把卡片底色向 `onSurface` 插值 12%）。**禁止**使用 `primary` 等主题强调色替代灰色。
+- **绘制层级**：位于卡片内容之下、分区 `Card` 底色之上；由分区 `Card`（`squircleSurface`）裁剪，组首 / 组尾的卡片自动贴合圆角，中间卡片为通栏矩形；不修改文字 / 图标颜色，不修改 `CardColors`。
+- **频次与时间**：2 次脉冲；每次 140 ms 渐入 → 360 ms 渐出，两次之间停顿 80 ms，总时长 1080 ms；使用 `tween` 默认缓动，遵守系统动画时长缩放（系统关闭动画时脉冲直接结束、不闪烁）。
+- **触发与复位**：第 3 步的滚动与顶栏同步全部完成后才开始播放；开始前与结束后进度都归零，进度只在绘制阶段读取（`Animatable<Float>` 的 `value` 仅在 `drawBehind` 内读取，动画期间不引起重组）。新定位开始时进度归零并取消旧脉冲，再由新请求重新播放；`SearchJumpRequest` 按实例区分，连续两次命中同一目标也能重新定位与重放；定位与高亮结束后清空请求，移除高亮修饰符与坐标锚点。
+
+**5. 二级页面定位与闪烁**
+
+- **交接**：`HookOptionsPage` 收到子页面命中的配置键后，调用 `AppSearchJump.request(specKey)` 登记目标键，再调用 `HookSubPage.onOpen()` 打开页面；每次新的搜索跳转开始前先 `AppSearchJump.clear()`，避免旧键残留。`AppSearchJump` 为进程内单例（与 `AppSearchIndex` 一致），主导航内二级页（`NavDisplay`）与独立 Activity 二级页（`BaseSubPageActivity`）都能消费，无需改动 `onOpen: () -> Unit` 签名。
+- **页面接入**：二级页面使用 `HookSectionList` 渲染分区（搭配 `SubPageScaffold` 提供的 `contentPadding`、`pageScrollModifiers` 与 `LocalSubPageScrollBehavior.current`）；列表进入组合后读取 `AppSearchJump.pending`、消费一次并按 `buildSearchTargets(sections, emptyList())` 解析为本页的 `SearchTarget.Section`，未命中本页时静默丢弃。`HookSectionList` 也支持 `externalSearchKey`（与 `HookOptionsPage` 语义相同）。
+- **定位与高亮**：与第 3、4 步完全一致（`SearchJumpState` + `executeJump` 同一实现）：等 500 ms 转场落位 → 分区锚点 → 目标卡片完整可见 → 顶栏同步（传入 `scrollBehavior` 时）→ 目标卡片灰色闪烁。多级嵌套子页面命中时，交接键由被打开的那一级页面的 `HookSectionList` 消费。
+
+```kotlin
+// 唯一数值来源：ui/component/pref/SearchJump.kt（调用处与页面不得覆盖）
+internal const val SEARCH_JUMP_HIGHLIGHT_PEAK_ALPHA = 0.12f  // onSurface 灰色峰值不透明度（灰色闪烁）
+internal const val SEARCH_JUMP_HIGHLIGHT_FADE_IN_MS = 140    // 渐入
+internal const val SEARCH_JUMP_HIGHLIGHT_FADE_OUT_MS = 360   // 渐出
+internal const val SEARCH_JUMP_HIGHLIGHT_GAP_MS = 80L        // 两次脉冲间隔
+internal const val SEARCH_JUMP_HIGHLIGHT_PULSES = 2          // 脉冲次数（总时长 1080 ms）
+internal const val SEARCH_JUMP_SUBPAGE_ENTER_WAIT_MS = 500L  // 二级页面转场落位等待
+```
 
 ```kotlin
 @Composable fun AppSearchOverlay(
@@ -1163,15 +1221,28 @@ fun SubPageScaffold(
 
 顶栏与「第三方许可证与致谢」页完全同一条代码路径（`AppPageScaffold` 默认的 miuix `GlassTopAppBar`），不自行绘制任何顶栏 / 返回按钮：返回按钮就是组件库的 `GlassIconButton` + `MiuixIcons.Symbol.ChevronBackward`。
 
-页面列表必须接上 `pageScrollModifiers`，否则顶栏不知道内容是否滚动：
+页面列表必须接上 `pageScrollModifiers`，否则顶栏不知道内容是否滚动；分区内容统一用 `HookSectionList` 渲染，这样搜索命中二级页面内的功能时也会自动滚动定位并灰色闪烁目标卡片（见 5.10 第 5 条）：
 
 ```kotlin
+@Composable
+fun HookSectionList(
+    sections: List<HookSection>,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,                       // 传 fillMaxSize + pageScrollModifiers
+    contentPadding: PaddingValues = PaddingValues(0.dp),  // 用 SubPageScaffold 提供的 contentPadding
+    scrollBehavior: ScrollBehavior? = null,             // 传 LocalSubPageScrollBehavior.current
+    onArrowClick: (OptionSpec) -> Unit = {},
+    externalSearchKey: String? = null,                  // 页面自身待定位键（可选）
+    onExternalSearchHandled: () -> Unit = {},
+)
+
 @Composable
 override fun SubPageContent(isBlurEnabled: Boolean, contentPadding: PaddingValues) {
     val scrollBehavior = LocalSubPageScrollBehavior.current
     val listState = rememberLazyListState()
-    LazyColumn(
-        state = listState,
+    HookSectionList(
+        sections = sections,
+        listState = listState,
         modifier = Modifier.fillMaxSize().then(
             if (scrollBehavior != null) {
                 Modifier.pageScrollModifiers(
@@ -1184,9 +1255,13 @@ override fun SubPageContent(isBlurEnabled: Boolean, contentPadding: PaddingValue
             },
         ),
         contentPadding = contentPadding,
-    ) { /* item { ... } */ }
+        scrollBehavior = scrollBehavior,
+    )
 }
 ```
+
+- `HookSectionList` 进入组合时会消费 `AppSearchJump` 交接的二级页面搜索键（父页面 `HookSubPage` 命中时登记），等 500 ms 转场落位后滚动定位并灰色闪烁目标卡片；独立 Activity 二级页与主导航内二级页走同一条路径。
+- 不使用 `HookSectionList` 的自定义二级页可以自行放 `HookSectionCard` / `HookOptionView`，但这样不会自动定位与闪烁。
 
 - `contentState` 会让脚手架知道「页面能不能滚」。内容不足一屏时顶栏不接管上滑手势，改由 `overScrollVertical` 做弹性回弹，回弹位移写入 `TopAppBarState.overscrollOffset`：**上滑回弹过程中玻璃带区与渐变模糊会照常出现**，松手后回弹并恢复大标题，不会卡在折叠态。
 - 内容可以滚动时就是标准行为：上滑先折叠大标题，滚到边界后弹性回弹，同样带模糊。
@@ -1345,7 +1420,9 @@ Card { HookSwitchCard(spec) }
 | 模块元数据 | `hook/src/main/resources/META-INF/xposed/{java_init.list,module.prop,scope.list}` |
 | 配置系统 | `app/.../prefs/` |
 | 服务与状态 | `app/.../xposed/XposedServiceManager.kt`、`RootHelper.kt`、`SafeModeReader.kt` |
-| 组件 | `app/.../ui/component/pref/`（`HookCards.kt`、`HookDropdownCards.kt`、`HookSliderCard.kt`、`HookTextCard.kt`、`HookOptionView.kt`、`HookOptionSupport.kt`、`HookOptionsPage.kt`） |
+| 组件 | `app/.../ui/component/pref/`（`HookCards.kt`、`HookDropdownCards.kt`、`HookSliderCard.kt`、`HookTextCard.kt`、`HookOptionView.kt`、`HookOptionSupport.kt`、`HookOptionsPage.kt`、`HookSectionList.kt`） |
+| 搜索定位 / 高亮 / 交接 | `app/.../ui/component/pref/SearchJump.kt`、`app/.../ui/component/search/AppSearchJump.kt`（规范见 5.10） |
+| 全局搜索界面 | `app/.../ui/component/search/`（`AppSearchOverlay.kt`、`AppSearchResults.kt`、`AppSearchState.kt`） |
 | 分组卡片容器 | `app/.../ui/component/AppSectionCard.kt`（`AppSectionCard` / `Modifier.sectionCardPadding()`） |
 | 顶栏重启应用 | `app/.../ui/component/QuickActionsAction.kt` |
 | 显隐动画 | `app/.../ui/util/MiuixAnimations.kt`（`MiuixExpandSpec`） |

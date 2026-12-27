@@ -309,6 +309,8 @@ HookOptionsPage(
 )
 ```
 
+子页面内容使用 `HookSectionList` 渲染分区（配合 `SubPageScaffold` 的 `contentPadding`、`pageScrollModifiers` 与 `LocalSubPageScrollBehavior`）：命中子页面功能的搜索结果打开页面后，会自动滚动定位并灰色闪烁目标卡片；不使用 `HookSectionList` 的自定义布局不会自动定位与闪烁。详见 [接口文档](API.md) 5.10 与 6.1。
+
 **入口卡片文案**：作为二级菜单入口的卡片（跳转二级页 / 弹出对话框）尽量不加小标题（`summaryRes`），大标题（`titleRes`）用总结性名词短语而非描述性句子，描述性说明放到二级页面内。详见 [接口文档](API.md) 5.6。
 
 ### 7.3 从功能页开始开发
@@ -316,7 +318,7 @@ HookOptionsPage(
 模板的「功能」页 `ui/screen/features/FeaturesPage.kt`（子页 `FeatureSubPageActivity.kt`、配置项 `featureSpecs()`）已按真实模块的形态组织：**页面名以功能命名、小标题用单语言**。二次开发时：
 
 - 把 `FeaturesPage.kt` 的示例分区替换为你的真实功能，示例配置项 `featureSpecs()` 一并替换；
-- 新增主导航内的子页时，在 `AppSubPage` 和 `AppSubPageContent` 登记，通过 `rememberOpenAppSubPage` 打开，页面正文使用 `SubPageScaffold` 下发的内容边距。独立入口可继承 `BaseSubPageActivity` 并注册到 `AndroidManifest.xml`。把子页配置项通过 `HookSubPage` 传入父页 `subPages` 即可被搜索直达（见 7.2）；
+- 新增主导航内的子页时，在 `AppSubPage` 和 `AppSubPageContent` 登记，通过 `rememberOpenAppSubPage` 打开，页面正文使用 `SubPageScaffold` 下发的内容边距，列表使用 `HookSectionList`。独立入口可继承 `BaseSubPageActivity` 并注册到 `AndroidManifest.xml`。把子页配置项通过 `HookSubPage` 传入父页 `subPages` 即可被搜索直达（打开后自动定位并灰色闪烁目标卡片，见 7.2）；
 - Tab 标签已为「功能」，无需再改；若删除该页，请同步更新 `MainActivity.kt` 的标签页列表与 `TemplateApp.onCreate()` 的注册。
 
 ### 7.4 导出文件名

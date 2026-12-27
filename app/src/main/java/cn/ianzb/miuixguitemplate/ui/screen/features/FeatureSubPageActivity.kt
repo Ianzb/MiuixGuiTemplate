@@ -2,15 +2,13 @@ package cn.ianzb.miuixguitemplate.ui.screen.features
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import cn.ianzb.miuixguitemplate.R
-import cn.ianzb.miuixguitemplate.ui.component.pref.HookOptionView
 import cn.ianzb.miuixguitemplate.ui.component.pref.HookSection
-import cn.ianzb.miuixguitemplate.ui.component.pref.HookSectionCard
+import cn.ianzb.miuixguitemplate.ui.component.pref.HookSectionList
 import cn.ianzb.miuixguitemplate.ui.component.pref.HookSubPage
 import cn.ianzb.miuixguitemplate.ui.screen.subpage.BaseSubPageActivity
 import cn.ianzb.miuixguitemplate.ui.util.LocalSubPageScrollBehavior
@@ -19,7 +17,8 @@ import cn.ianzb.miuixguitemplate.ui.util.pageScrollModifiers
 /**
  * 功能二级页面：演示基于 [BaseSubPageActivity] 的独立 Activity 子页面。
  *
- * 本页配置项由功能页通过 [HookSubPage] 并入搜索，命中即可直接进入本页，因此子页面无需再放搜索栏。
+ * 本页配置项由功能页通过 [HookSubPage] 并入搜索，命中即可直接进入本页；进入后由
+ * [HookSectionList] 消费搜索交接的目标键，滚动定位并灰色闪烁命中的卡片，因此子页面无需再放搜索栏。
  */
 class FeatureSubPageActivity : BaseSubPageActivity() {
 
@@ -36,15 +35,18 @@ class FeatureSubPageActivity : BaseSubPageActivity() {
 internal fun FeatureSubPageContent(contentPadding: PaddingValues) {
     val scrollBehavior = LocalSubPageScrollBehavior.current
     val specs = remember { featureSpecs() }
-    val section = remember(specs) {
-        HookSection(
-            titleRes = R.string.example_arrow_sub_title,
-            specs = listOf(specs.first { it.key == "example_sub_text" }),
+    val sections = remember(specs) {
+        listOf(
+            HookSection(
+                titleRes = R.string.example_arrow_sub_title,
+                specs = listOf(specs.first { it.key == "example_sub_text" }),
+            ),
         )
     }
     val listState = rememberLazyListState()
-    LazyColumn(
-        state = listState,
+    HookSectionList(
+        sections = sections,
+        listState = listState,
         modifier = Modifier
             .fillMaxSize()
             .then(
@@ -59,13 +61,6 @@ internal fun FeatureSubPageContent(contentPadding: PaddingValues) {
                 }
             ),
         contentPadding = contentPadding,
-    ) {
-        item {
-            HookSectionCard(section) {
-                section.specs.forEach { spec ->
-                    HookOptionView(spec = spec)
-                }
-            }
-        }
-    }
+        scrollBehavior = scrollBehavior,
+    )
 }
