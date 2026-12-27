@@ -1057,22 +1057,21 @@ Scaffold                     ← 只负责弹层：无顶栏 / 底栏，contentW
 - `imePadding` 跟随键盘；点击空白只收起键盘，`返回键` / 取消按钮才退出；
 - 结果由 `content` 槽提供，本项目使用 `AppSearchResults`。
 
-层级：宽屏搜索与页面一起录入导航栏的玻璃采样层。搜索浮层在主界面只有一个常驻组合位置，不随二级页面入栈出栈而销毁重组：
+层级：宽屏搜索与页面一起录入导航栏的玻璃采样层。搜索浮层常驻组合在主路由 `AppPageRoute.Main` 条目内（`Scaffold` 之后的同级 `Box` 子节点），不随二级页面入栈出栈而销毁重组：
 
-- `AppSearchOverlay` 位于 `NavDisplay` 容器之后的同级层（容器 `zIndex(1f)`）。根页面无二级页时浮层 `zIndex(2f)` 覆盖主页与底栏；从搜索结果进入二级页后（`searchSessionBelowPages = searchState.expanded && (isSubPage || presentedSubPageCount > 0)`），浮层切到 `zIndex(0f)` 置于二级页下方，正文容器背景切为透明、`AppPageRoute.Main` 以 `graphicsLayer { alpha = 0f }` 隐藏。
-- `presentedSubPageCount` 由已组合二级页的 `DisposableEffect` 增减：退场二级页完全滑出后才归零，避免返回搜索页途中浮层提前跳到页面上方。
-- 搜索会话置于二级页下方期间，`NavDisplayEffects.dimAmount` 设为 `0f`，避免转场暗幕压暗底层的搜索页；点击导航项（底栏 / 侧栏）时执行 `searchState.close()`、清空待处理搜索键并退出二级页。
+- `AppSearchOverlay` 跟随 `Main` 条目一起参与 `NavDisplay` 的标准转场（`NavTransitions.MiuixDefault` + `NavDisplayEffects`）：从搜索结果进入二级页时，浮层与主页一样作为下层页面向后平移并叠加暗幕，二级页从右侧滑入；返回时反向还原并露出原搜索页。根页面无二级页时浮层覆盖主页与底栏。
+- 点击导航项（底栏 / 侧栏）时执行 `searchState.close()`、清空待处理搜索键并退出二级页。
 
 **返回事件隔离**
 
-`GlassSearchOverlay` 内部通过 `NavigationEventHandler` 拦截返回键关闭搜索。`MainActivity` 用 `SearchBackScope` 为其提供子 `NavigationEventDispatcher`，仅当 `searchState.expanded && !isSubPage && presentedSubPageCount == 0` 时启用：根页面打开搜索时返回交给搜索浮层关闭；进入二级页后及退场滑出期间交回 `NavDisplay` 的预测返回，避免误关底层搜索会话。
+`GlassSearchOverlay` 内部通过 `NavigationEventHandler` 拦截返回键关闭搜索。`MainActivity` 用 `SearchBackScope` 为其提供子 `NavigationEventDispatcher`（父分发器为 Activity 的宿主分发器，而不是 `Main` 条目的分发器，保证二级页退场动画期间仍能接管返回），仅当 `searchState.expanded && !isSubPage` 时启用：根页面打开搜索时返回交给搜索浮层关闭；进入二级页后交回 `NavDisplay` 的预测返回，避免误关底层搜索会话；二级页退场动画期间页面已出栈，此时再次返回直接交给搜索浮层关闭搜索，而不是落到 Activity 默认返回退出应用。
 
 **结果与跳转**
 
 - 结果来源：`OptionRegistry.search(context, query)`（功能页启动时注册了全部配置项，含子页面内的功能）。
 - 结果摘要：`AppSearchIndex`（由 `HookOptionsPage` 登记「配置键 → 分区 / 子页面标题路径」，同时记录目标是否为子页面）。
 - 点击分区结果：`MainActivity` 关闭搜索、把配置键作为 `pendingSearchKey` 传给 `FeaturesPageView`；`HookOptionsPage` 等搜索浮层收起动画（400ms）结束后再 `animateScrollToItem` 并闪烁强调，避免浮层淡出与页面滚动/闪烁叠加。
-- 点击子页面结果：保持搜索会话展开，清除输入焦点并收起键盘；`HookOptionsPage` 调用 `HookSubPage.onOpen()` 打开子页面，搜索页位于二级页下方且保留关键词、结果和列表滚动位置，返回时原样露出。再次返回才关闭搜索。
+- 点击子页面结果：保持搜索会话展开，清除输入焦点并收起键盘；`HookOptionsPage` 调用 `HookSubPage.onOpen()` 打开子页面，搜索页随 `Main` 条目作为下层页面参与标准页面转场，并保留关键词、结果和列表滚动位置，返回时原样露出。再次返回才关闭搜索。
 - 跳转后的收尾（`HookOptionsPage`）：
   - **顶栏收起 + 渐变模糊**：`animateScrollToItem` 是程序化滚动、不经过 `nestedScroll`，顶栏不会像手指下滑那样自动收起；
     因此落位后按「手动滑到该位置」的结果补写 `TopAppBarState.heightOffset = heightOffsetLimit`（收起大标题）
