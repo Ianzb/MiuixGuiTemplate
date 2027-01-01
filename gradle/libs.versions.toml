@@ -10,7 +10,7 @@ kotlin = "2.5.0"
 composeBom = "2026.12.00"
 
 # OS4 玻璃组件和 Symbol 图标由 Maven Central 提供。
-miuix = "0.9.5-rc06"
+miuix = "0.9.5-rc08"
 materialIcons = "1.7.8"
 navigationevent = "1.2.0"
 

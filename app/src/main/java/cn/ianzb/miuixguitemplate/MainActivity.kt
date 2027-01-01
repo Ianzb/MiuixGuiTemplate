@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -634,16 +635,16 @@ private val InstantNavTransition = navGraphicsTransition(
     motion = NavMotion(programmatic = NavSettleSpec.Tween(durationMillis = 0, easing = LinearEasing)),
 ) {}
 
-/** 玻璃底栏收敛后的胶囊宽度（miuix 示例 4 个 tab 的实测值，本项目同为 4 个 tab）。 */
+/** iOS 液态玻璃底栏收敛后的胶囊宽度（沿用旧示例 4 个 tab 的实测值，本项目同为 4 个 tab）。 */
 private val NavigationBarCapsuleMaxWidth = 344.dp
 
-/** 胶囊可用宽度超过该值就收敛，否则铺满（示例阈值）。 */
+/** 胶囊可用宽度超过该值就收敛，否则铺满（旧示例阈值）。 */
 private val NavigationBarCapsuleMaxAvailable = 400.dp
 
-/** 每个 tab 在示例里额外计入可用宽度的间距。 */
+/** 每个 tab 在旧示例里额外计入可用宽度的间距。 */
 private val NavigationBarItemSpacing = 10.dp
 
-/** 示例里从 tab 间距中扣掉的固定量。 */
+/** 旧示例里从 tab 间距中扣掉的固定量。 */
 private val NavigationBarSpacingPadding = 6.dp
 
 /**
@@ -664,9 +665,9 @@ private fun BottomNavigationBar(
     onSearchClick: (() -> Unit)? = null,
 ) {
     when (style) {
-        // HyperOS 玻璃底栏：官方 miuix-glass 组件（与 miuix example 的 AppContent 一致）。
+        // HyperOS 玻璃底栏：官方 miuix-glass 组件（与 miuix example 的 GlassPage 一致）。
         // 高度、图标/文字尺寸、指示器内缩、边缘高光、模糊与折射全部由 GlassNavigationBar 负责，
-        // 这里只保留 demo 的左右 24.dp 边距、宽度收敛逻辑、搜索按钮与「吞掉空白点按」的手势壳。
+        // 这里只保留左右 24.dp 边距、原生 capsuleMaxWidth 宽度收敛、搜索按钮与「吞掉空白点按」的手势壳。
         BottomBarStyle.HyperOS -> {
             val glassItems = items.mapIndexed { index, label ->
                 GlassNavigationItem(icon = icons[index], label = label)
@@ -705,7 +706,13 @@ private fun BottomNavigationBar(
                     },
                     modifier = Modifier
                         .padding(horizontal = 24.dp)
-                        .glassNavigationBarWidth(items.size),
+                        .widthIn(
+                            max = GlassNavigationBarDefaults.maxWidth(glassItems.size) +
+                                GlassNavigationBarDefaults.Height +
+                                GlassNavigationBarDefaults.ActionSpacing,
+                        ),
+                    // miuix 0.9.5-rc07 起原生限制胶囊宽度（4 个 tab 上限 344.dp），不再手写测量逻辑。
+                    capsuleMaxWidth = GlassNavigationBarDefaults.maxWidth(glassItems.size),
                 )
             }
         }
@@ -726,7 +733,7 @@ private fun BottomNavigationBar(
                     modifier = Modifier
                         .windowInsetsPadding(AppPageContentWindowInsets)
                         .padding(horizontal = 24.dp)
-                        .glassNavigationBarWidth(items.size, trailingActionWidth = 0.dp),
+                        .liquidNavigationBarWidth(items.size),
                 )
             }
         }
@@ -734,24 +741,17 @@ private fun BottomNavigationBar(
 }
 
 /**
- * 玻璃底栏宽度（复刻 miuix 示例 `GlassPage` 的底栏写法）。
+ * iOS 液态玻璃底栏宽度收敛（沿用旧示例 `component/liquid` 的 400.dp / 344.dp 写法）。
  *
- * 手机上底栏本就该铺满（左右各 24.dp 留白）；但宽度变大后继续拉伸会让胶囊被拉得很长、
- * tab 间距变得松散。示例的做法是：按「胶囊 + 右侧搜索按钮」估算胶囊可用宽度，
- * 超过 400.dp 时把底栏收成 344.dp 胶囊加预留的动作按钮宽度，由父级 `Box` 居中，
- * 否则保持铺满。液态玻璃底栏没有独立动作按钮，因此无需预留宽度。
+ * 手机竖屏底栏铺满（左右各 24.dp 留白）；宽度变大后继续拉伸会让胶囊被拉得很长、tab 间距松散，
+ * 因此可用宽度超过 400.dp 时收成 344.dp 胶囊并由父级 `Box` 居中。HyperOS 底栏已改用 miuix 原生
+ * `GlassNavigationBar(capsuleMaxWidth = …)`，不再走这里。
  */
-private fun Modifier.glassNavigationBarWidth(
-    itemCount: Int,
-    trailingActionWidth: Dp = GlassNavigationBarDefaults.Height + GlassNavigationBarDefaults.ActionSpacing,
-): Modifier = layout { measurable, constraints ->
-    val actionWidth = trailingActionWidth.roundToPx()
-    // 示例里 4 个 tab 时胶囊宽 344.dp、每个 tab 的额外间距 10.dp - 6.dp 归入可用宽度判断，
-    // 阈值 400.dp；这里保持同一组数值，仅把 tab 数换成参数。
+private fun Modifier.liquidNavigationBarWidth(itemCount: Int): Modifier = layout { measurable, constraints ->
     val extraSpacing = (NavigationBarItemSpacing * (itemCount - 1) - NavigationBarSpacingPadding).roundToPx()
-    val available = constraints.maxWidth - actionWidth + extraSpacing
+    val available = constraints.maxWidth + extraSpacing
     val width = if (constraints.hasBoundedWidth && available > NavigationBarCapsuleMaxAvailable.roundToPx()) {
-        (NavigationBarCapsuleMaxWidth.roundToPx() + actionWidth).coerceIn(constraints.minWidth, constraints.maxWidth)
+        NavigationBarCapsuleMaxWidth.roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
     } else {
         constraints.maxWidth
     }

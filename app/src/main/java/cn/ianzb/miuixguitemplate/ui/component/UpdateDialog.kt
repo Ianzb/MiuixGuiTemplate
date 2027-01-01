@@ -47,7 +47,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
 @Composable
@@ -192,7 +192,7 @@ internal fun CurrentChangelogSheet(show: Boolean, version: String, notes: String
         endAction = {
             GlassIconButton(onClick = onDismissRequest) {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
+                    imageVector = MiuixIcons.Symbol.Close.toImageVector(),
                     contentDescription = stringResource(R.string.action_cancel),
                     modifier = Modifier.size(28.dp),
                 )

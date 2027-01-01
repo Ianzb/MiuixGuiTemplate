@@ -10,7 +10,7 @@ import cn.ianzb.miuixguitemplate.ui.component.appPageHorizontalInsets
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Search
 
 /** `GlassSearchOverlay` 展开 / 收起动画时长；页面定位需等浮层收起后再播放，避免动画叠加。 */
@@ -35,7 +35,7 @@ fun AppSearchOverlay(
         modifier = modifier,
         blurEnabled = blurEnabled,
         searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
-        closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+        closeIcon = MiuixIcons.Symbol.Close.toImageVector(),
         scrollOffset = scrollOffset,
         searchTopPadding = searchTopPadding,
         topInsets = appTopBarSafeInsets(),

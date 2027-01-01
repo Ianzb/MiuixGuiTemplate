@@ -1161,17 +1161,26 @@ val LocalAppSearchState: ProvidableCompositionLocal<AppSearchState?>
 @Composable fun rememberAppSearchOpen(): (() -> Unit)?
 ```
 
-**底栏宽度（复刻示例的收敛逻辑）**
+**底栏宽度**
 
-手机竖屏底栏本就该铺满（左右各 24.dp 留白）；宽度变大后若继续拉伸，胶囊会被拉得很长、tab 间距也变得松散。`BottomNavigationBar` 因此按示例的做法收敛：
+手机竖屏底栏铺满（左右各 24.dp 留白）；宽度变大后继续拉伸会让胶囊被拉得很长、tab 间距也变得松散。HyperOS 玻璃底栏直接使用 miuix 原生限宽：
 
 ```kotlin
-val actionWidth = GlassNavigationBarDefaults.Height + GlassNavigationBarDefaults.ActionSpacing
-val available = maxWidth - actionWidth + (10.dp * (tabCount - 1) - 6.dp)
-val width = if (available > 400.dp) 344.dp + actionWidth else maxWidth
+val capsuleMaxWidth = GlassNavigationBarDefaults.maxWidth(glassItems.size) // 4 个 tab 时为 344.dp
+GlassNavigationBar(
+    // …
+    capsuleMaxWidth = capsuleMaxWidth,
+    modifier = Modifier
+        .padding(horizontal = 24.dp)
+        .widthIn(
+            max = capsuleMaxWidth +
+                GlassNavigationBarDefaults.Height +
+                GlassNavigationBarDefaults.ActionSpacing,
+        ),
+)
 ```
 
-超过阈值时整条底栏收成「344.dp 胶囊 + 搜索按钮」并由父级 `Box` 居中，否则保持铺满（344.dp / 400.dp 为示例 4 个 tab 的实测值，本项目同样是 4 个 tab）。iOS 液态玻璃底栏沿用示例 `component/liquid` 的行为（铺满、左右 24.dp），不做收敛。
+`capsuleMaxWidth` 限制胶囊本身上限，`widthIn` 限制「胶囊 + 搜索按钮」整组宽度并由父级 `Box` 居中；窄屏时组件按可用宽度自动收缩铺满。iOS 液态玻璃底栏保留旧示例 `component/liquid` 的收敛逻辑：可用宽度超过 400.dp 时收成 344.dp 胶囊，否则保持铺满。
 
 <br>
 
@@ -1203,19 +1212,18 @@ fun SubPageScaffold(
 - 顶栏前景始终避让系统安全区，返回按钮和操作按钮在顶部胶囊、左侧面板和无侧栏时都遵循该规则。搜索框与搜索结果共享横向边距，顶部胶囊另外为搜索内容预留顶部空间。
 - 横屏向左和向右旋转时，分别使用窗口实际的左、右 inset。挖孔避让随挖孔所在侧变化，侧栏让位按布局方向应用在面板侧。背景和玻璃采样层保持全宽，页面内容在测量时读取实时侧栏留白。
 
-#### miuix 0.9.5 组件用法（rc06）
+#### miuix 0.9.5 组件用法（rc08）
 
-- rc03 用可变字重的 `miuix-icons-symbol` 替代旧图标模块。模板以 `MiuixIcons.Symbol` 提供导航、顶栏与搜索图标，接受 `ImageVector` 的组件通过 `toImageVector()` 接入。主页、设置和复制使用 `AppOutlineIcons` 中的线框矢量，主页模块状态水印使用独立矢量。
+- rc03 用可变字重的 `miuix-icons-symbol` 替代旧图标模块。模板以 `MiuixIcons.Symbol` 提供导航、顶栏与搜索图标，接受 `ImageVector` 的组件通过 `toImageVector()` 接入；rc08 规范了图标命名，模板已按新命名迁移（`Close1` → `Close`）。主页、设置和复制使用 `AppOutlineIcons` 中的线框矢量，主页模块状态水印使用独立矢量。
 - 设置分组的标题和卡片行使用稳定的列表键与 `Modifier.animateItem()`。Monet 模式切换时，取色行淡入或淡出，后续项目平滑移动。
-- rc03 的可见区域模糊裁剪、后台恢复时的玻璃资源重建、下拉锚点动画和按钮按压反馈，以及 rc04 的模糊边界修正、主题反馈和 Compose 1.13.0 随库升级生效。
-
+- rc03 的可见区域模糊裁剪、后台恢复时的玻璃资源重建、下拉锚点动画和按钮按压反馈，rc04 的模糊边界修正、主题反馈和 Compose 1.13.0，rc07 的平滑圆角与渐进模糊新默认值（半径 20.dp、外扩 18.dp、滚动渐显 48.dp），以及 rc08 的 Adreno 830 玻璃着色器、下拉菜单快速点击与弹窗焦点修复均随库升级生效。
 - 「关于」页的链接分组和批量重启对话框的列表使用 `GlassCard`。该组件提供主题自适应的半透明填充，卡片无需单独录制和模糊背景。「关于」页关闭背景模糊时使用普通卡片配色。
-- 顶栏采用库默认的渐进模糊延伸范围。全局搜索在结果向上滚动时切换输入框材质，滑块沿用 `SliderPreference` 自带的轨道点按和拖动。
-- `GlassDialog` 和 `GlassDropdownPreference` 注册到根 `Scaffold`。对话框内使用 `GlassDialogButton` 和状态化的 `GlassTextField`。弹窗动画、下拉安全区与滚动指示、圆角和模糊渲染采用库默认实现。
+- 顶栏采用库默认的渐进模糊延伸范围。全局搜索在结果向上滚动时切换输入框材质，滑块沿用 `SliderPreference` 自带的轨道点按和拖动。`GlassSearchOverlay` 的搜索词由组件内部状态管理；rc07 起也可通过 `queryState` 提升到外部。
+- `GlassDialog` 和 `GlassDropdownPreference` 注册到根 `Scaffold`。对话框内使用 `GlassDialogButton` 和状态化的 `GlassTextField`。弹窗动画、下拉安全区与滚动指示、圆角和模糊渲染采用库默认实现；rc07 起玻璃下拉组件另有 `DropdownEntry` / `DropdownItem` 分组重载，模板保持单列表用法。
 - 本机更新日志使用 `GlassBottomSheet`。标题区的渐进模糊由正文的实际滚动量驱动，弹层返回的标题留白放在滚动内容内部。背景模糊关闭时使用实色弹层。
 - 正文、页面弹层和导航栏沿用独立的采样层。需要不透明底色的采样层使用 `rememberLayerBackdrop(backgroundColor = ...)`，让 miuix 单次录制内容。
-- 系统动态取色由 `ThemeController` 提供。应用自己的明暗判断与 rc05 玻璃组件使用相同的背景亮度阈值。
-- 现有导航由 `GlassNavigationBar`、`GlassNavigationRail` 和 `NavDisplay` 负责。浮动操作按钮、浮动工具栏、可滚动标签栏和锚点展开路由可用于新增的相应交互。
+- 系统动态取色由 `ThemeController` 提供。应用自己的明暗判断与玻璃组件使用相同的背景亮度阈值。
+- 现有导航由 `GlassNavigationBar`（原生 `capsuleMaxWidth` 限宽）、`GlassNavigationRail`（默认处理展开态底部安全区）和 `NavDisplay` 负责。浮动操作按钮、浮动工具栏、`GlassActionBar` 上下文操作栏、`GlassTopAppBar` 交替按钮、可滚动标签栏和锚点展开路由可用于新增的相应交互；rc08 另新增 `TextFieldPreference` 与 `Checkbox` 布尔重载。
 
 宽屏二级页通过 `selectedIndex = -1` 清除主标签高亮。点击侧栏标签会即时退出二级路由，再由主界面 Pager 负责标签切换动画。
 
